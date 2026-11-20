@@ -1,0 +1,486 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/apple-api-registry/schema/facts.schema.json",
+  "title": "apple-api facts",
+  "description": "Everything libclang reports about the C and Objective-C API of a set of Apple frameworks, as written by `apple-api extract`. See facts.md.",
+  "type": "object",
+  "required": [
+    "format",
+    "files",
+    "decls",
+    "nested",
+    "types"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": 1
+    },
+    "tool": {
+      "type": "string"
+    },
+    "clang": {
+      "type": "string",
+      "description": "libclang's version string."
+    },
+    "sdk": {
+      "type": "string",
+      "description": "SDK canonical name and version, from SDKSettings.json."
+    },
+    "target": {
+      "type": "string",
+      "description": "Target triple the headers were parsed for."
+    },
+    "api_notes": {
+      "type": "boolean",
+      "description": "Whether the SDK's API notes were applied."
+    },
+    "requested": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "imports": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The headers that were #imported, in order."
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/file"
+      }
+    },
+    "decls": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/decl"
+      },
+      "description": "Top-level declarations in translation-unit order."
+    },
+    "nested": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/decl"
+      },
+      "description": "Records and enums only reachable through types, sorted by usr."
+    },
+    "types": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/type"
+      },
+      "description": "Sorted by id."
+    }
+  },
+  "$defs": {
+    "typeId": {
+      "type": "string",
+      "pattern": "^t[0-9a-f]{16}$"
+    },
+    "key": {
+      "type": "string",
+      "description": "A declaration's USR, or `anon:<file>:<line>:<column>` if it has none."
+    },
+    "loc": {
+      "type": "string",
+      "description": "`<file name>:<line>:<column>`, or empty if unknown."
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+(\\.[0-9]+){0,2}$"
+    },
+    "file": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Include-style name (`AppKit/NSWindow.h`, `objc/NSObject.h`), or an absolute path for headers outside the SDK."
+        },
+        "framework": {
+          "type": "string",
+          "description": "The innermost X.framework the header is in."
+        }
+      }
+    },
+    "availability": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "enum": [
+            "deprecated",
+            "not_available",
+            "not_accessible"
+          ],
+          "description": "For the target; absent means available."
+        },
+        "platforms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "introduced": {
+                "$ref": "#/$defs/version"
+              },
+              "deprecated": {
+                "$ref": "#/$defs/version"
+              },
+              "obsoleted": {
+                "$ref": "#/$defs/version"
+              },
+              "unavailable": {
+                "const": true
+              }
+            }
+          }
+        },
+        "always_deprecated": {
+          "const": true
+        },
+        "always_unavailable": {
+          "const": true
+        }
+      }
+    },
+    "param": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "type": {
+          "$ref": "#/$defs/typeId"
+        }
+      }
+    },
+    "method": {
+      "type": "object",
+      "required": [
+        "selector"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "selector": {
+          "type": "string"
+        },
+        "class_method": {
+          "const": true
+        },
+        "optional": {
+          "const": true,
+          "description": "An @optional protocol method."
+        },
+        "line": {
+          "type": "integer"
+        },
+        "result": {
+          "$ref": "#/$defs/typeId"
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/param"
+          }
+        },
+        "variadic": {
+          "const": true
+        },
+        "attrs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Attribute cursor kinds, e.g. ns_returns_retained, or attr_<n>."
+        },
+        "swift_error": {
+          "type": "string",
+          "description": "`none` for NS_SWIFT_NOTHROW, else the argument of swift_error(...). Recorded for methods whose last parameter is a pointer to an object pointer."
+        },
+        "avail": {
+          "$ref": "#/$defs/availability"
+        }
+      }
+    },
+    "decl": {
+      "type": "object",
+      "required": [
+        "kind",
+        "usr",
+        "loc"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "class",
+            "category",
+            "protocol",
+            "record",
+            "enum",
+            "typedef",
+            "function",
+            "variable"
+          ]
+        },
+        "usr": {
+          "$ref": "#/$defs/key"
+        },
+        "name": {
+          "type": "string"
+        },
+        "anonymous": {
+          "const": true
+        },
+        "loc": {
+          "$ref": "#/$defs/loc",
+          "description": "Where the declaration was first seen."
+        },
+        "def_loc": {
+          "$ref": "#/$defs/loc",
+          "description": "Where the data comes from, if not `loc`."
+        },
+        "defined": {
+          "const": false,
+          "description": "Records and enums without a definition."
+        },
+        "avail": {
+          "$ref": "#/$defs/availability"
+        },
+        "super": {
+          "$ref": "#/$defs/key",
+          "description": "Class: the superclass. Category: the extended class."
+        },
+        "protocols": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          }
+        },
+        "union": {
+          "const": true
+        },
+        "type": {
+          "$ref": "#/$defs/typeId",
+          "description": "The declaration's own type (records, typedefs, variables)."
+        },
+        "int_type": {
+          "$ref": "#/$defs/typeId"
+        },
+        "flag_enum": {
+          "const": true
+        },
+        "underlying": {
+          "$ref": "#/$defs/typeId"
+        },
+        "result": {
+          "$ref": "#/$defs/typeId"
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/param"
+          }
+        },
+        "variadic": {
+          "const": true
+        },
+        "inline": {
+          "const": true
+        },
+        "mangled": {
+          "type": "string",
+          "description": "The linker symbol, if it isn't the name with a leading underscore."
+        },
+        "storage": {
+          "enum": [
+            "extern",
+            "static",
+            "other"
+          ]
+        },
+        "value": {
+          "type": "integer",
+          "description": "Static variables with an integer initializer; exact, may exceed 2^53."
+        },
+        "methods": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/method"
+          }
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "$ref": "#/$defs/typeId"
+              },
+              "bitfield": {
+                "const": true
+              }
+            }
+          }
+        },
+        "constants": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "value"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "value": {
+                "type": "integer",
+                "description": "Exact; signed or unsigned per the enum's integer type; may exceed 2^53."
+              },
+              "line": {
+                "type": "integer"
+              },
+              "avail": {
+                "$ref": "#/$defs/availability"
+              }
+            }
+          }
+        }
+      }
+    },
+    "type": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/typeId"
+        },
+        "kind": {
+          "type": "string",
+          "description": "libclang's CXTypeKind by name (pointer, typedef, objc_object_pointer, ...), or kind_<n>."
+        },
+        "spelling": {
+          "type": "string"
+        },
+        "canonical": {
+          "$ref": "#/$defs/typeId",
+          "description": "Absent: the type is canonical."
+        },
+        "const": {
+          "const": true
+        },
+        "volatile": {
+          "const": true
+        },
+        "restrict": {
+          "const": true
+        },
+        "size": {
+          "type": "integer",
+          "description": "Bytes; negative values are libclang error codes. Absent: -1."
+        },
+        "align": {
+          "type": "integer"
+        },
+        "nullability": {
+          "enum": [
+            "nonnull",
+            "nullable",
+            "unspecified",
+            "nullable_result"
+          ]
+        },
+        "modified": {
+          "$ref": "#/$defs/typeId",
+          "description": "Attributed and macro-qualified types: the type the attribute applies to."
+        },
+        "named": {
+          "$ref": "#/$defs/typeId",
+          "description": "Elaborated types: the named type."
+        },
+        "pointee": {
+          "$ref": "#/$defs/typeId"
+        },
+        "typedef_name": {
+          "type": "string"
+        },
+        "underlying": {
+          "$ref": "#/$defs/typeId",
+          "description": "Typedefs: the underlying type of the typedef's declaration."
+        },
+        "decl": {
+          "$ref": "#/$defs/key"
+        },
+        "base": {
+          "$ref": "#/$defs/typeId"
+        },
+        "protocols": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          }
+        },
+        "type_args": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/typeId"
+          }
+        },
+        "element": {
+          "$ref": "#/$defs/typeId"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "result": {
+          "$ref": "#/$defs/typeId"
+        },
+        "params": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/typeId"
+          }
+        },
+        "variadic": {
+          "const": true
+        },
+        "value": {
+          "$ref": "#/$defs/typeId",
+          "description": "_Atomic(T): T."
+        }
+      }
+    }
+  }
+}

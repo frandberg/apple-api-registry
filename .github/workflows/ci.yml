@@ -1,0 +1,20 @@
+name: CI
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.0
+      - name: Build and test
+        run: zig build test
+      - name: Extract Foundation and AppKit
+        run: zig-out/bin/apple-api extract --semantics semantics --output facts.json Foundation AppKit
+      - name: Validate against the schemas
+        run: |
+          pipx install check-jsonschema
+          check-jsonschema --schemafile schema/facts.schema.json facts.json test/expected/Fixture.facts.json
+          check-jsonschema --schemafile schema/semantics.schema.json semantics/*.json

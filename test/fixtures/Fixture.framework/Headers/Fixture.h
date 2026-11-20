@@ -1,0 +1,75 @@
+// Test fixture for the extractor. Self-contained (no SDK headers), so the
+// expected facts depend only on clang, not on the SDK.
+
+#define FX_AVAILABLE(v) __attribute__((availability(macos, introduced = v)))
+#define FX_DEPRECATED __attribute__((availability(macos, introduced = 10.0, deprecated = 10.15)))
+// libclang doesn't expose swift_error; the extractor finds it by the SDK's
+// macro name or the attribute written out.
+#define NS_SWIFT_NOTHROW __attribute__((swift_error(none)))
+#define FX_INNER __attribute__((objc_returns_inner_pointer))
+#define FX_OPTIONS(T, N) enum __attribute__((flag_enum, enum_extensibility(open))) N : T N; enum N : T
+
+typedef signed char BOOL;
+typedef long FXInteger;
+typedef unsigned long FXUInteger;
+
+typedef FX_OPTIONS(FXUInteger, FXOptions) {
+    FXOptionNone = 0,
+    FXOptionA = 1 << 0,
+    FXOptionB = 1 << 1,
+    FXOptionModeTwo = 2 << 4,
+    FXOptionAll = ~0UL,
+};
+
+typedef enum : FXInteger { FXSmall = -1, FXLarge = 0x7fffffffffffffff } FXSigned;
+
+typedef struct FXPoint { double x, y; } FXPoint;
+typedef float fx_float4 __attribute__((ext_vector_type(4)));
+typedef struct { fx_float4 columns[4]; } fx_float4x4;
+struct FXBits {
+    unsigned a : 3;
+    unsigned b : 5;
+    union { int i; float f; } u;
+};
+
+static const FXInteger FXConstant = 42;
+extern const FXInteger FXExtern;
+void FXFunction(const char *name, FXInteger count, ...);
+__attribute__((overloadable)) void FXOverloaded(int);
+__attribute__((overloadable)) void FXOverloaded(float);
+typedef void FXCallback(int value);
+FXCallback *FXGetCallback(void);
+
+@class NSError;
+
+__attribute__((objc_root_class))
+@interface FXObject
++ (instancetype)new;
+- (instancetype)init;
+@end
+
+@interface NSError : FXObject
+@end
+
+@protocol FXProtocol
+@property (nullable, strong) id protocolValue FX_AVAILABLE(10.10);
+@optional
+- (void)optionalMethod;
+@end
+
+@interface FXThing : FXObject <FXProtocol>
+@property (nullable) void *innerPointer FX_INNER;
+@property (nonnull, strong) FXObject *object FX_AVAILABLE(11.0);
+@property (readonly) Class cls;
+- (BOOL)doWork:(NSError *_Nullable *_Nullable)error;
+- (BOOL)check:(NSError *_Nullable *_Nullable)error NS_SWIFT_NOTHROW;
+- (BOOL)verify:(NSError *_Nullable *_Nullable)error __attribute__((swift_error(nonnull_error)));
+- (void)log:(const char *)format, ...;
+- (nullable __kindof FXObject *)kindOf;
+- (id<FXProtocol>)proto FX_DEPRECATED;
+- (void)block:(void (^)(int, FXObject *_Nonnull))handler;
+@end
+
+@interface FXThing (FXCategory)
+- (void)categoryMethod;
+@end
