@@ -1,3 +1,6 @@
 {"$schema":"../schema/semantics.schema.json","format":1,"framework":"Security","entries":[
+{"kind":"flags","type":"SecKeyUsage"},
+{"kind":"flags","type":"SecKeychainEventMask"},
+{"kind":"flags","type":"SecTrustSettingsKeyUsage"},
 {"kind":"plain_enum","type":"SecPadding","evidence":[{"header":"Security/SecKey.h","symbols":["kSecPaddingPKCS1","kSecPaddingOAEP","kSecPaddingPKCS1SHA1"]}]}
 ]}

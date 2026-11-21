@@ -23,6 +23,9 @@ pub const Kind = enum {
     option_field,
     /// An options type that is really a plain enum.
     plain_enum,
+    /// An options type a person checked: its multi-bit constants are masks
+    /// or combinations of flags, so it is an ordinary set of flags.
+    flags,
     /// Pointer parameters whose length is another parameter.
     slice,
     /// A candidate for `slice` that a person checked and rejected.
@@ -137,6 +140,7 @@ pub const Entry = struct {
         header_owner: []const []const u8,
         option_field: OptionField,
         plain_enum: []const u8,
+        flags: []const u8,
         slice: Slice,
         not_slice: NotSlice,
     };
@@ -329,6 +333,8 @@ fn fieldsOf(kind: Kind) struct { required: []const Field, optional: []const Fiel
             .optional = &.{ .suffix, .only, .skip, .values_from },
         },
         .plain_enum => .{ .required = &.{ .type, .evidence }, .optional = &.{} },
+        // The constants are the evidence.
+        .flags => .{ .required = &.{.type}, .optional = &.{.evidence} },
         // The declaration itself is the evidence; `method` or `function` is
         // checked in `checkValues`.
         .slice => .{ .required = &.{ .pointers, .length, .unit }, .optional = &.{ .method, .function, .role, .evidence } },
@@ -388,6 +394,7 @@ fn add(s: *Semantics, gpa: Allocator, path: []const u8, raw: Raw, diags: *Diagno
             .umbrella => .{ .umbrella = e.headers.? },
             .header_owner => .{ .header_owner = e.headers.? },
             .plain_enum => .{ .plain_enum = e.type.? },
+            .flags => .{ .flags = e.type.? },
             .slice => .{ .slice = .{
                 .target = target,
                 .pointers = e.pointers.?,
@@ -485,7 +492,7 @@ fn keys(gpa: Allocator, s: *const Semantics, e: Entry) []const []const u8 {
         .umbrella => gpa.dupe([]const u8, &.{s.files.items[e.file].framework}) catch @panic("out of memory"),
         .header_owner => |hs| hs,
         .option_field => |f| gpa.dupe([]const u8, &.{std.fmt.allocPrint(gpa, "{s}.{s}", .{ f.type, f.name }) catch @panic("out of memory")}) catch @panic("out of memory"),
-        .plain_enum => |t| gpa.dupe([]const u8, &.{t}) catch @panic("out of memory"),
+        .plain_enum, .flags => |t| gpa.dupe([]const u8, &.{t}) catch @panic("out of memory"),
         .slice => |sl| gpa.dupe([]const u8, &.{std.fmt.allocPrint(gpa, "{s} {s}", .{ sl.target.key(), sl.length }) catch @panic("out of memory")}) catch @panic("out of memory"),
         .not_slice => |n| gpa.dupe([]const u8, &.{std.fmt.allocPrint(gpa, "{s} {s}", .{ n.target.key(), n.length }) catch @panic("out of memory")}) catch @panic("out of memory"),
     };
@@ -509,14 +516,22 @@ fn checkDuplicates(s: *const Semantics, gpa: Allocator, diags: *Diagnostics) voi
             } else gop.value_ptr.* = e;
         }
     }
-    // A type is either an options type with fields or a plain enum.
+    // An options type has fields, is a plain enum, or is ordinary flags:
+    // one of the three.
+    var verdict: std.StringHashMapUnmanaged(Entry) = .empty;
     for (s.entries.items) |e| {
-        const f = switch (e.data) {
-            .option_field => |f| f,
+        const t = switch (e.data) {
+            .option_field => |f| f.type,
+            .plain_enum, .flags => |t| t,
             else => continue,
         };
-        if (seen.get(std.fmt.allocPrint(gpa, "plain_enum {s}", .{f.type}) catch @panic("out of memory"))) |p|
-            diags.add(s.files.items[e.file].path, e.index, .conflict, "{s} has fields, but {s}, entries[{d}] says it's a plain enum", .{ f.type, s.files.items[p.file].path, p.index });
+        const gop = verdict.getOrPut(gpa, t) catch @panic("out of memory");
+        if (!gop.found_existing) {
+            gop.value_ptr.* = e;
+        } else if (gop.value_ptr.kind() != e.kind()) {
+            const p = gop.value_ptr.*;
+            diags.add(s.files.items[e.file].path, e.index, .conflict, "{s} is {t} here, but {t} in {s}, entries[{d}]", .{ t, e.kind(), p.kind(), s.files.items[p.file].path, p.index });
+        }
     }
 }
 

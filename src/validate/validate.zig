@@ -10,6 +10,7 @@ const TK = @import("facts").kinds.TypeKind;
 const Semantics = @import("semantics").Semantics;
 const Code = Semantics.Code;
 const slices = @import("../review/slices.zig");
+const options = @import("../review/options.zig");
 
 pub const Options = struct {
     /// SDK root, for reading header text.
@@ -189,6 +190,14 @@ const Validator = struct {
                 const d = v.ownEnum(e, name) orelse return;
                 if (!d.flag_enum) v.report(e, .not_needed, "{s} isn't declared as an options type", .{name});
             },
+            .flags => |name| {
+                const d = v.ownEnum(e, name) orelse return;
+                if (!d.flag_enum) {
+                    v.report(e, .not_needed, "{s} isn't declared as an options type", .{name});
+                } else if (options.reasons(v.gpa, v.facts, d) == null) {
+                    v.report(e, .not_needed, "every constant of {s} is a single bit", .{name});
+                }
+            },
             .option_field => |f| v.checkOptionField(e, f),
             .slice => |sl| v.checkSlice(e, sl),
             .not_slice => |ns| _ = v.checkLength(e, ns.target, ns.length),
@@ -208,11 +217,16 @@ const Validator = struct {
             v.report(e, .wrong_owner, "{s} is declared in {s}, which belongs to {s}", .{ target.key(), v.facts.files[t.decl.loc.file].name, o });
             return null;
         }
-        const p = slices.findParam(t.params, length) orelse {
+        const lt = slices.lengthType(v.facts, t.params, length) orelse {
             v.report(e, .unknown_param, "{s} has no parameter {s}", .{ target.key(), length });
             return null;
         };
-        if (!slices.isInteger(v.facts, p.type)) v.report(e, .not_integer, "{s} isn't an integer", .{length});
+        if (!slices.isInteger(v.facts, lt)) v.report(e, .not_integer, "{s} isn't an integer", .{length});
+        if (std.mem.indexOfScalar(u8, length, '.')) |dot| {
+            const p = slices.findParam(t.params, length[0..dot]).?;
+            if (!slices.isRange(v.facts, p.type) or !std.mem.eql(u8, length[dot + 1 ..], "length"))
+                v.report(e, .not_integer, "{s}: only the length of a range (a struct of location and length) can be a slice's length", .{length});
+        }
         return t;
     }
 

@@ -85,6 +85,8 @@ pub fn build(b: *std.Build) void {
     fmt_check.addArgs(&.{ "fmt", "--check" });
     fmt_check.addDirectoryArg(b.path("semantics"));
     fmt_check.addDirectoryArg(b.path("test/semantics/good"));
+    addJsonInputs(b, fmt_check, "semantics");
+    addJsonInputs(b, fmt_check, "test/semantics/good");
     test_step.dependOn(&fmt_check.step);
 
     // Semantics for the fixture: the good ones validate (extracting the
@@ -94,6 +96,8 @@ pub fn build(b: *std.Build) void {
     good.addDirectoryArg(b.path("test/fixtures"));
     good.addArg("--semantics");
     good.addDirectoryArg(b.path("test/semantics/good"));
+    addFixtureInputs(b, good);
+    addJsonInputs(b, good, "test/semantics/good");
     good.expectExitCode(0);
     test_step.dependOn(&good.step);
     for (bad_semantics) |case| {
@@ -105,6 +109,8 @@ pub fn build(b: *std.Build) void {
         bad.addDirectoryArg(b.path("test/fixtures"));
         bad.addArg("--semantics");
         bad.addDirectoryArg(b.path(b.fmt("test/semantics/bad/{s}", .{case[0]})));
+        addJsonInputs(b, bad, b.fmt("test/semantics/bad/{s}", .{case[0]}));
+        addFixtureInputs(b, bad);
         bad.addCheck(.{ .expect_stderr_match = b.fmt(": {s}: ", .{case[1]}) });
         bad.expectExitCode(1);
         test_step.dependOn(&bad.step);
@@ -148,6 +154,10 @@ const bad_semantics = [_][2][]const u8{
     .{ "duplicate_slice", "duplicate" },
     .{ "wrong_owner_slice", "wrong_owner" },
     .{ "bad_method_key", "bad_value" },
+    .{ "range_location", "not_integer" },
+    .{ "not_needed_flags_enum", "not_needed" },
+    .{ "not_needed_flags_bits", "not_needed" },
+    .{ "conflict_flags", "conflict" },
 };
 
 /// `apple-api extract` on test/fixtures; the caller adds `--output FILE Fixture`.
@@ -155,5 +165,29 @@ fn extractFixture(b: *std.Build, exe: *std.Build.Step.Compile) *std.Build.Step.R
     const run = b.addRunArtifact(exe);
     run.addArgs(&.{ "extract", "--framework-dir" });
     run.addDirectoryArg(b.path("test/fixtures"));
+    addFixtureInputs(b, run);
     return run;
 }
+
+/// A directory argument doesn't make the step depend on the files in it.
+fn addFixtureInputs(b: *std.Build, run: *std.Build.Step.Run) void {
+    for (fixture_headers) |h| run.addFileInput(b.path(h));
+}
+
+/// Adds every `*.json` in `dir` (relative to the build root) as an input.
+fn addJsonInputs(b: *std.Build, run: *std.Build.Step.Run, dir: []const u8) void {
+    const io = b.graph.io;
+    var d = b.root.openDir(io, dir, .{ .iterate = true }) catch |err|
+        std.debug.panic("unable to open {s}: {t}", .{ dir, err });
+    defer d.close(io);
+    var it = d.iterate();
+    while (it.next(io) catch |err| std.debug.panic("unable to read {s}: {t}", .{ dir, err })) |entry| {
+        if (entry.kind != .file or !std.mem.endsWith(u8, entry.name, ".json")) continue;
+        run.addFileInput(b.path(b.fmt("{s}/{s}", .{ dir, entry.name })));
+    }
+}
+
+const fixture_headers = [_][]const u8{
+    "test/fixtures/Fixture.framework/Headers/Fixture.h",
+    "test/fixtures/FixtureBase.framework/Headers/FixtureBase.h",
+};

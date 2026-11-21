@@ -1,0 +1,3 @@
+{"$schema":"../schema/semantics.schema.json","format":1,"framework":"FSKit","entries":[
+{"kind":"flags","type":"FSItemDeactivationOptions"}
+]}

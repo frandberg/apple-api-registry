@@ -4,7 +4,7 @@
 //!   apple-api extract [options] --output FILE Framework...
 //!   apple-api validate [options] [--facts FILE] --semantics DIR...
 //!   apple-api fmt [--check] PATH...
-//!   apple-api review slices [options] [--facts FILE] [--unreviewed] Framework...
+//!   apple-api review slices|options [options] [--facts FILE] [--unreviewed] Framework...
 //!   apple-api sweep [options] [--target TRIPLE]... [--jobs N] [--repeat] [--exclusions FILE] --output DIR [Framework...]
 //!   apple-api list-frameworks [--sdk PATH] [--semantics DIR]...
 //!
@@ -37,6 +37,7 @@ const extract = @import("extract/extract.zig");
 const validate = @import("validate/validate.zig");
 const sweep = @import("sweep/sweep.zig");
 const slices = @import("review/slices.zig");
+const options = @import("review/options.zig");
 
 fn usage() noreturn {
     std.debug.print(
@@ -45,7 +46,7 @@ fn usage() noreturn {
         \\                         [--module-cache DIR] [--no-api-notes] --output FILE Framework...
         \\       apple-api validate [extract options] [--facts FILE] --semantics DIR...
         \\       apple-api fmt [--check] PATH...
-        \\       apple-api review slices [extract options] [--facts FILE] [--unreviewed] Framework...
+        \\       apple-api review slices|options [extract options] [--facts FILE] [--unreviewed] Framework...
         \\       apple-api sweep [extract options] [--target TRIPLE]... [--jobs N] [--repeat]
         \\                       [--exclusions FILE] --output DIR [Framework...]
         \\       apple-api list-frameworks [--sdk PATH] [--semantics DIR]...
@@ -167,8 +168,10 @@ pub fn main(init: std.process.Init) !void {
     }
 
     if (std.mem.eql(u8, command, "review")) {
-        // review slices Framework...: candidates in those frameworks' headers.
-        if (positional.items.len < 2 or !std.mem.eql(u8, positional.items[0], "slices")) usage();
+        // review slices|options Framework...: candidates in those frameworks' headers.
+        if (positional.items.len < 2) usage();
+        const what = positional.items[0];
+        if (!std.mem.eql(u8, what, "slices") and !std.mem.eql(u8, what, "options")) usage();
         const frameworks = positional.items[1..];
         const facts = if (facts_path) |path|
             try facts_mod.json.read(gpa, try std.Io.Dir.cwd().readFileAlloc(io, path, gpa, .unlimited))
@@ -181,7 +184,10 @@ pub fn main(init: std.process.Init) !void {
         };
         var buf: [64 * 1024]u8 = undefined;
         var w = std.Io.File.stdout().writer(io, &buf);
-        const n = try slices.review(gpa, &facts, &sem, .{ .frameworks = frameworks, .unreviewed = unreviewed }, &w.interface);
+        const n = if (std.mem.eql(u8, what, "slices"))
+            try slices.review(gpa, &facts, &sem, .{ .frameworks = frameworks, .unreviewed = unreviewed }, &w.interface)
+        else
+            try options.review(gpa, &facts, &sem, .{ .frameworks = frameworks, .unreviewed = unreviewed }, &w.interface);
         try w.interface.flush();
         std.debug.print("{d} candidates\n", .{n});
         return;
@@ -270,4 +276,5 @@ test {
     _ = validate;
     _ = sweep;
     _ = slices;
+    _ = options;
 }

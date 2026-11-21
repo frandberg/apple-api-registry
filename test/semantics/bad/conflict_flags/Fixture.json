@@ -1,0 +1,4 @@
+{"$schema":"../../../../schema/semantics.schema.json","format":1,"framework":"Fixture","entries":[
+{"kind":"flags","type":"FXKind"},
+{"kind":"plain_enum","type":"FXKind","evidence":[{"header":"Fixture/Fixture.h","symbols":["FXKindOne"]}]}
+]}

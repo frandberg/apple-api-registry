@@ -1,0 +1,5 @@
+{"$schema":"../schema/semantics.schema.json","format":1,"framework":"SceneKit","entries":[
+{"kind":"flags","type":"SCNColorMask"},
+{"kind":"flags","type":"SCNBillboardAxis"},
+{"kind":"flags","type":"SCNPhysicsCollisionCategory"}
+]}

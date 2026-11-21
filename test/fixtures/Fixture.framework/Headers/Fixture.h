@@ -31,6 +31,19 @@ typedef FX_OPTIONS(FXUInteger, FXOptions) {
     FXOptionAll = ~0UL,
 };
 
+// Ordinary flags with an "all" value: a `flags` entry records the check.
+typedef FX_OPTIONS(FXUInteger, FXEdges) {
+    FXEdgeTop = 1 << 0,
+    FXEdgeBottom = 1 << 1,
+    FXEdgeAll = FXEdgeTop | FXEdgeBottom,
+};
+
+// Only single bits: no entry needed.
+typedef FX_OPTIONS(FXUInteger, FXSingleBits) {
+    FXSingleBitOne = 1 << 0,
+    FXSingleBitTwo = 1 << 1,
+};
+
 // Declared as options, but one value at a time: a `plain_enum`.
 typedef FX_OPTIONS(unsigned int, FXKind) {
     FXKindOne = 1,
@@ -41,6 +54,7 @@ typedef FX_OPTIONS(unsigned int, FXKind) {
 typedef enum : FXInteger { FXSmall = -1, FXLarge = 0x7fffffffffffffff } FXSigned;
 
 typedef struct FXPoint { double x, y; } FXPoint;
+typedef struct FXRange { FXUInteger location; FXUInteger length; } FXRange;
 typedef float fx_float4 __attribute__((ext_vector_type(4)));
 typedef struct { fx_float4 columns[4]; } fx_float4x4;
 struct FXBits {
@@ -93,6 +107,7 @@ __attribute__((objc_root_class))
 - (void)setXs:(const double *_Nonnull)xs ys:(const double *_Nullable)ys count:(FXUInteger)count;
 - (FXUInteger)getName:(char *_Nonnull)buffer maxLength:(FXUInteger)maxLength;
 - (void)moveTo:(FXPoint *_Nonnull)point index:(FXUInteger)size;
+- (void)getValues:(double *_Nonnull)values range:(FXRange)range;
 @end
 
 @interface FXThing (FXCategory)

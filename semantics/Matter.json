@@ -1,0 +1,5 @@
+{"$schema":"../schema/semantics.schema.json","format":1,"framework":"Matter","entries":[
+{"kind":"flags","type":"MTRWindowCoveringOperationalStatus"},
+{"kind":"flags","type":"MTRThermostatHVACSystemTypeBitmap"},
+{"kind":"flags","type":"MTRDiscoveryCapabilities"}
+]}

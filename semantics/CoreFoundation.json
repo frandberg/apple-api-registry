@@ -1,3 +1,7 @@
 {"$schema":"../schema/semantics.schema.json","format":1,"framework":"CoreFoundation","entries":[
+{"kind":"flags","type":"CFISO8601DateFormatOptions"},
+{"kind":"flags","type":"CFRunLoopActivity"},
+{"kind":"flags","type":"CFXMLParserOptions"},
+{"kind":"plain_enum","type":"CFXMLParserStatusCode","evidence":[{"header":"CoreFoundation/CFXMLParser.h","symbols":["kCFXMLStatusParseNotBegun","kCFXMLStatusParseInProgress","kCFXMLErrorUnexpectedEOF","kCFXMLErrorUnknownEncoding"]}]},
 {"kind":"option_field","type":"CFSocketCallBackType","name":"receive","prefix":"kCFSocket","suffix":"CallBack","only":["kCFSocketNoCallBack","kCFSocketReadCallBack","kCFSocketAcceptCallBack","kCFSocketDataCallBack"],"shift":0,"bits":2,"evidence":[{"header":"CoreFoundation/CFSocket.h","symbols":["kCFSocketReadCallBack","kCFSocketAcceptCallBack","kCFSocketDataCallBack","kCFSocketConnectCallBack"]}]}
 ]}

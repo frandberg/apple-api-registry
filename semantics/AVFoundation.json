@@ -1,0 +1,6 @@
+{"$schema":"../schema/semantics.schema.json","format":1,"framework":"AVFoundation","entries":[
+{"kind":"flags","type":"AVAssetReferenceRestrictions"},
+{"kind":"flags","type":"AVAudioSpatializationFormats"},
+{"kind":"flags","type":"AVAssetTrackGroupOutputHandling"},
+{"kind":"flags","type":"AVPlayerInterstitialEventRestrictions"}
+]}

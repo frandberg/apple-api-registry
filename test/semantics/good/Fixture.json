@@ -7,5 +7,7 @@
 {"kind":"slice","function":"FXSum","pointers":["values"],"length":"count","unit":"elements"},
 {"kind":"slice","method":"-[FXThing setXs:ys:count:]","pointers":["xs","ys"],"length":"count","unit":"elements"},
 {"kind":"slice","method":"-[FXThing getName:maxLength:]","pointers":["buffer"],"length":"maxLength","unit":"elements","role":"capacity"},
-{"kind":"not_slice","method":"-[FXThing moveTo:index:]","length":"size","reason":"not_a_length"}
+{"kind":"not_slice","method":"-[FXThing moveTo:index:]","length":"size","reason":"not_a_length"},
+{"kind":"slice","method":"-[FXThing getValues:range:]","pointers":["values"],"length":"range.length","unit":"elements"},
+{"kind":"flags","type":"FXEdges"}
 ]}

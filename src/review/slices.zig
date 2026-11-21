@@ -54,6 +54,34 @@ pub fn findParam(params: []const Facts.Param, name: []const u8) ?Facts.Param {
     return null;
 }
 
+/// The type a slice's `length` names: a parameter (`count`) or a field of
+/// one (`range.length`, for `NSRange` parameters).
+pub fn lengthType(facts: *const Facts, params: []const Facts.Param, length: []const u8) ?Facts.TypeRef {
+    const dot = std.mem.indexOfScalar(u8, length, '.') orelse {
+        const p = findParam(params, length) orelse return null;
+        return p.type;
+    };
+    const p = findParam(params, length[0..dot]) orelse return null;
+    const rec = recordOf(facts, p.type) orelse return null;
+    for (rec.fields) |f| if (std.mem.eql(u8, f.name, length[dot + 1 ..])) return f.type;
+    return null;
+}
+
+fn recordOf(facts: *const Facts, t: Facts.TypeRef) ?*const Facts.Decl {
+    const c = canonical(facts, t);
+    if (c.kind != TK.record) return null;
+    return facts.decl(c.decl);
+}
+
+/// Whether `t` is a range: a struct of an integer `location` and `length`
+/// (`NSRange`, `CFRange`).
+pub fn isRange(facts: *const Facts, t: Facts.TypeRef) bool {
+    const rec = recordOf(facts, t) orelse return false;
+    if (rec.fields.len != 2) return false;
+    return std.mem.eql(u8, rec.fields[0].name, "location") and std.mem.eql(u8, rec.fields[1].name, "length") and
+        isInteger(facts, rec.fields[0].type) and isInteger(facts, rec.fields[1].type);
+}
+
 fn canonical(facts: *const Facts, t: Facts.TypeRef) *const Facts.Type {
     const ty = facts.ty(t);
     return if (ty.canonical != Facts.invalid_type) facts.ty(ty.canonical) else ty;
@@ -114,7 +142,8 @@ pub fn isLengthName(name: []const u8) bool {
 pub fn candidatesOf(gpa: Allocator, facts: *const Facts, target: Semantics.Target, params: []const Facts.Param) []const Semantics.Slice {
     var list: std.ArrayList(Semantics.Slice) = .empty;
     for (params, 0..) |len, i| {
-        if (!isInteger(facts, len.type) or !isLengthName(len.name)) continue;
+        const is_range = isRange(facts, len.type);
+        if (!is_range and (!isInteger(facts, len.type) or !isLengthName(len.name))) continue;
         // The data pointers right before the length, and right after it
         // (`CGFontGetGlyphAdvances(font, glyphs, count, advances)`).
         var start = i;
@@ -139,7 +168,7 @@ pub fn candidatesOf(gpa: Allocator, facts: *const Facts, target: Semantics.Targe
         list.append(gpa, .{
             .target = target,
             .pointers = pointers.items,
-            .length = len.name,
+            .length = if (is_range) std.fmt.allocPrint(gpa, "{s}.length", .{len.name}) catch @panic("out of memory") else len.name,
             .unit = if (bytes) .bytes else .elements,
             .role = if (capacity) .capacity else .count,
         }) catch @panic("out of memory");

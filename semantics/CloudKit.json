@@ -1,0 +1,4 @@
+{"$schema":"../schema/semantics.schema.json","format":1,"framework":"CloudKit","entries":[
+{"kind":"flags","type":"CKSharingParticipantAccessOption"},
+{"kind":"flags","type":"CKSharingParticipantPermissionOption"}
+]}

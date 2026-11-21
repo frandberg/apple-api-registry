@@ -81,6 +81,9 @@
         },
         {
           "$ref": "#/$defs/not_slice"
+        },
+        {
+          "$ref": "#/$defs/flags"
         }
       ]
     },
@@ -280,7 +283,7 @@
         "length": {
           "type": "string",
           "minLength": 1,
-          "description": "The integer parameter that holds the length."
+          "description": "The integer parameter that holds the length, or `<param>.length` for a range parameter (NSRange, CFRange)."
         },
         "unit": {
           "enum": [
@@ -346,6 +349,28 @@
             "strided",
             "retained"
           ]
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        }
+      }
+    },
+    "flags": {
+      "type": "object",
+      "description": "An options type a person checked: its multi-bit constants are masks or combinations of flags, so it is an ordinary set of flags.",
+      "required": [
+        "kind",
+        "type"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "flags"
+        },
+        "type": {
+          "type": "string",
+          "minLength": 1,
+          "description": "C name of the options type."
         },
         "evidence": {
           "$ref": "#/$defs/evidence"
