@@ -169,6 +169,29 @@
         },
         "type": {
           "$ref": "#/$defs/typeId"
+        },
+        "bounds": {
+          "type": "object",
+          "required": [
+            "kind",
+            "expr"
+          ],
+          "additionalProperties": false,
+          "description": "A -fbounds-safety annotation as written in the header (the macros expand to nothing without it).",
+          "properties": {
+            "kind": {
+              "enum": [
+                "counted_by",
+                "sized_by",
+                "counted_by_or_null",
+                "sized_by_or_null",
+                "ended_by"
+              ]
+            },
+            "expr": {
+              "type": "string"
+            }
+          }
         }
       }
     },

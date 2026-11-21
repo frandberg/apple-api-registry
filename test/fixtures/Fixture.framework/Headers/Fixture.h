@@ -7,6 +7,9 @@
 // macro name or the attribute written out.
 #define NS_SWIFT_NOTHROW __attribute__((swift_error(none)))
 #define FX_INNER __attribute__((objc_returns_inner_pointer))
+// The SDK's -fbounds-safety annotations, which expand to nothing without it.
+#define __counted_by(n)
+#define __sized_by(n)
 #define FX_OPTIONS(T, N) enum __attribute__((flag_enum, enum_extensibility(open))) N : T N; enum N : T
 
 #import <FixtureBase/FixtureBase.h>
@@ -53,6 +56,10 @@ __attribute__((overloadable)) void FXOverloaded(int);
 __attribute__((overloadable)) void FXOverloaded(float);
 typedef void FXCallback(int value);
 FXSize FXMakeSize(double width, double height);
+// Pointer + length parameters: `slice` semantics.
+void FXFillPoints(FXPoint *__counted_by(count) points, FXUInteger count);
+void FXHashBytes(const void *bytes __sized_by(length), FXUInteger length, unsigned char digest[32]);
+double FXSum(const FXSize *origin, const double *values, FXUInteger count);
 FXCallback *FXGetCallback(void);
 
 @class NSError;
@@ -83,6 +90,9 @@ __attribute__((objc_root_class))
 - (nullable __kindof FXObject *)kindOf;
 - (id<FXProtocol>)proto FX_DEPRECATED;
 - (void)block:(void (^)(int, FXObject *_Nonnull))handler;
+- (void)setXs:(const double *_Nonnull)xs ys:(const double *_Nullable)ys count:(FXUInteger)count;
+- (FXUInteger)getName:(char *_Nonnull)buffer maxLength:(FXUInteger)maxLength;
+- (void)moveTo:(FXPoint *_Nonnull)point index:(FXUInteger)size;
 @end
 
 @interface FXThing (FXCategory)

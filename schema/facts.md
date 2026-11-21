@@ -64,7 +64,12 @@ it is the order the headers declare things in.
   exceed 2^53, so JavaScript readers need BigInt-aware parsing.
 - **typedef:** `type`, `underlying`.
 - **function:** `result`, `params`, `variadic`, `inline`, and `mangled` when
-  the symbol isn't `_name` (`__attribute__((overloadable))` functions).
+  the symbol isn't `_name` (`__attribute__((overloadable))` functions). A
+  parameter has `bounds` when the header annotates it with
+  `__counted_by(n)`, `__sized_by(n)`, their `_or_null` forms or
+  `__ended_by(p)`. These expand to nothing without `-fbounds-safety`, so they
+  are read from the source text, as written. Only libc and kernel headers use
+  them so far.
 - **variable:** `type`, `storage`, and `value` for `static` variables with
   an integer initializer.
 

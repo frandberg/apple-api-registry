@@ -139,6 +139,15 @@ const bad_semantics = [_][2][]const u8{
     .{ "overlap", "overlap" },
     .{ "value_outside_field", "value_outside_field" },
     .{ "no_match", "no_match" },
+    .{ "unknown_target", "unknown_target" },
+    .{ "unknown_param", "unknown_param" },
+    .{ "not_pointer", "not_pointer" },
+    .{ "not_integer", "not_integer" },
+    .{ "void_elements", "void_elements" },
+    .{ "const_capacity", "const_capacity" },
+    .{ "duplicate_slice", "duplicate" },
+    .{ "wrong_owner_slice", "wrong_owner" },
+    .{ "bad_method_key", "bad_value" },
 };
 
 /// `apple-api extract` on test/fixtures; the caller adds `--output FILE Fixture`.

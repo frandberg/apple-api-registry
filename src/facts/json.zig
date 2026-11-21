@@ -64,6 +64,12 @@ const JAvail = struct {
 const JParam = struct {
     name: []const u8,
     type: ?[]const u8 = null,
+    bounds: ?JBounds = null,
+};
+
+const JBounds = struct {
+    kind: []const u8,
+    expr: []const u8,
 };
 
 const JMethod = struct {
@@ -283,7 +289,11 @@ const Writer = struct {
     fn params(w: *Writer, ps: []const Facts.Param) ?[]const JParam {
         if (ps.len == 0) return null;
         const out = w.gpa.alloc(JParam, ps.len) catch oom();
-        for (out, ps) |*o, p| o.* = .{ .name = p.name, .type = w.ref(p.type) };
+        for (out, ps) |*o, p| o.* = .{
+            .name = p.name,
+            .type = w.ref(p.type),
+            .bounds = if (p.bounds) |b| .{ .kind = @tagName(b.kind), .expr = b.expr } else null,
+        };
         return out;
     }
 
@@ -491,7 +501,14 @@ const Reader = struct {
     fn params(r: *Reader, ps: ?[]const JParam) ![]const Facts.Param {
         const list = ps orelse return &.{};
         const out = try r.gpa.alloc(Facts.Param, list.len);
-        for (out, list) |*o, p| o.* = .{ .name = p.name, .type = try r.ref(p.type) };
+        for (out, list) |*o, p| o.* = .{
+            .name = p.name,
+            .type = try r.ref(p.type),
+            .bounds = if (p.bounds) |b| .{
+                .kind = std.meta.stringToEnum(Facts.Bounds.Which, b.kind) orelse return error.BadBoundsKind,
+                .expr = b.expr,
+            } else null,
+        };
         return out;
     }
 

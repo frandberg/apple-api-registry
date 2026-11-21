@@ -9,6 +9,7 @@ const Facts = @import("facts").Facts;
 const TK = @import("facts").kinds.TypeKind;
 const Semantics = @import("semantics").Semantics;
 const Code = Semantics.Code;
+const slices = @import("../review/slices.zig");
 
 pub const Options = struct {
     /// SDK root, for reading header text.
@@ -189,6 +190,47 @@ const Validator = struct {
                 if (!d.flag_enum) v.report(e, .not_needed, "{s} isn't declared as an options type", .{name});
             },
             .option_field => |f| v.checkOptionField(e, f),
+            .slice => |sl| v.checkSlice(e, sl),
+            .not_slice => |ns| _ = v.checkLength(e, ns.target, ns.length),
+        }
+    }
+
+    /// Resolves a pointer + length entry's target and checks its length
+    /// parameter.
+    fn checkLength(v: *Validator, e: Semantics.Entry, target: Semantics.Target, length: []const u8) ?slices.Target {
+        const t = slices.resolve(v.facts, target) orelse {
+            v.report(e, .unknown_target, "{s} isn't a {t} in the parsed headers", .{ target.key(), target });
+            return null;
+        };
+        const framework = v.sem.files.items[e.file].framework;
+        const o = v.owner(t.decl.loc.file);
+        if (!std.mem.eql(u8, o, framework)) {
+            v.report(e, .wrong_owner, "{s} is declared in {s}, which belongs to {s}", .{ target.key(), v.facts.files[t.decl.loc.file].name, o });
+            return null;
+        }
+        const p = slices.findParam(t.params, length) orelse {
+            v.report(e, .unknown_param, "{s} has no parameter {s}", .{ target.key(), length });
+            return null;
+        };
+        if (!slices.isInteger(v.facts, p.type)) v.report(e, .not_integer, "{s} isn't an integer", .{length});
+        return t;
+    }
+
+    fn checkSlice(v: *Validator, e: Semantics.Entry, sl: Semantics.Slice) void {
+        const t = v.checkLength(e, sl.target, sl.length) orelse return;
+        for (sl.pointers) |name| {
+            const p = slices.findParam(t.params, name) orelse {
+                v.report(e, .unknown_param, "{s} has no parameter {s}", .{ sl.target.key(), name });
+                continue;
+            };
+            const elem = slices.element(v.facts, p.type) orelse {
+                v.report(e, .not_pointer, "{s} isn't a pointer to data", .{name});
+                continue;
+            };
+            if (sl.unit == .elements and slices.isVoid(v.facts, elem))
+                v.report(e, .void_elements, "{s} points to void, so the length must be in bytes", .{name});
+            if (sl.role == .capacity and slices.isConst(v.facts, elem))
+                v.report(e, .const_capacity, "{s} is const, so the callee can't fill it", .{name});
         }
     }
 

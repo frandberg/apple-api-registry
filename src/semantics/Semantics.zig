@@ -23,6 +23,71 @@ pub const Kind = enum {
     option_field,
     /// An options type that is really a plain enum.
     plain_enum,
+    /// Pointer parameters whose length is another parameter.
+    slice,
+    /// A candidate for `slice` that a person checked and rejected.
+    not_slice,
+};
+
+/// A method (`-[NSData getBytes:length:]`, `+[Class sel]`; the class or
+/// protocol that declares it) or a C function, by name.
+pub const Target = union(enum) {
+    method: []const u8,
+    function: []const u8,
+
+    pub fn key(t: Target) []const u8 {
+        return switch (t) {
+            inline else => |k| k,
+        };
+    }
+};
+
+/// What a slice's length counts.
+pub const Unit = enum {
+    /// Elements of the pointers' type.
+    elements,
+    /// Bytes.
+    bytes,
+};
+
+/// How the callee uses the pointers.
+pub const Role = enum {
+    /// The callee reads (or writes) exactly `length` elements.
+    count,
+    /// The callee writes up to `length` elements into a buffer.
+    capacity,
+};
+
+/// `pointers` point to `length` elements (or bytes) each, so a binding can
+/// take one slice per pointer instead of a pointer and a length.
+pub const Slice = struct {
+    target: Target,
+    /// Parameter names, as in the header.
+    pointers: []const []const u8,
+    length: []const u8,
+    unit: Unit,
+    role: Role = .count,
+};
+
+/// Why a pointer + length candidate isn't a slice.
+pub const Reason = enum {
+    /// The pointer is to one value.
+    single_value,
+    /// The integer isn't the pointer's length (an index, a flag, the size
+    /// of something else).
+    not_a_length,
+    /// The length isn't in elements or bytes of the pointer (rows, bytes
+    /// per row, ...).
+    strided,
+    /// The callee keeps the pointer after the call, so a borrowed slice
+    /// would mislead.
+    retained,
+};
+
+pub const NotSlice = struct {
+    target: Target,
+    length: []const u8,
+    reason: Reason,
 };
 
 /// Where in the headers an entry can be checked: symbols declared in, or
@@ -72,6 +137,8 @@ pub const Entry = struct {
         header_owner: []const []const u8,
         option_field: OptionField,
         plain_enum: []const u8,
+        slice: Slice,
+        not_slice: NotSlice,
     };
 
     pub fn kind(e: *const Entry) Kind {
@@ -99,6 +166,8 @@ pub const Raw = struct {
 
     pub const Entry = struct {
         kind: []const u8,
+        method: ?[]const u8 = null,
+        function: ?[]const u8 = null,
         type: ?[]const u8 = null,
         name: ?[]const u8 = null,
         headers: ?[]const []const u8 = null,
@@ -109,6 +178,11 @@ pub const Raw = struct {
         values_from: ?[]const u8 = null,
         shift: ?u32 = null,
         bits: ?u32 = null,
+        pointers: ?[]const []const u8 = null,
+        length: ?[]const u8 = null,
+        unit: ?[]const u8 = null,
+        role: ?[]const u8 = null,
+        reason: ?[]const u8 = null,
         evidence: ?[]const Evidence = null,
     };
 };
@@ -141,6 +215,12 @@ pub const Code = enum {
     overlap,
     value_outside_field,
     no_match,
+    unknown_target,
+    unknown_param,
+    not_pointer,
+    not_integer,
+    void_elements,
+    const_capacity,
 };
 
 pub const Diagnostics = struct {
@@ -249,6 +329,10 @@ fn fieldsOf(kind: Kind) struct { required: []const Field, optional: []const Fiel
             .optional = &.{ .suffix, .only, .skip, .values_from },
         },
         .plain_enum => .{ .required = &.{ .type, .evidence }, .optional = &.{} },
+        // The declaration itself is the evidence; `method` or `function` is
+        // checked in `checkValues`.
+        .slice => .{ .required = &.{ .pointers, .length, .unit }, .optional = &.{ .method, .function, .role, .evidence } },
+        .not_slice => .{ .required = &.{ .length, .reason }, .optional = &.{ .method, .function, .evidence } },
     };
 }
 
@@ -291,12 +375,31 @@ fn add(s: *Semantics, gpa: Allocator, path: []const u8, raw: Raw, diags: *Diagno
             }
         }
         if (!ok) continue;
+        if (kind == .slice or kind == .not_slice) {
+            if ((e.method == null) == (e.function == null)) {
+                diags.add(path, i, .missing_field, "{t} needs one of \"method\" and \"function\"", .{kind});
+                continue;
+            }
+        }
         if (!checkValues(path, i, e, diags)) continue;
+        const target: Target = if (e.method) |m| .{ .method = m } else if (e.function) |f| .{ .function = f } else .{ .function = "" };
 
         const data: Entry.Data = switch (kind) {
             .umbrella => .{ .umbrella = e.headers.? },
             .header_owner => .{ .header_owner = e.headers.? },
             .plain_enum => .{ .plain_enum = e.type.? },
+            .slice => .{ .slice = .{
+                .target = target,
+                .pointers = e.pointers.?,
+                .length = e.length.?,
+                .unit = std.meta.stringToEnum(Unit, e.unit.?).?,
+                .role = if (e.role) |r| std.meta.stringToEnum(Role, r).? else .count,
+            } },
+            .not_slice => .{ .not_slice = .{
+                .target = target,
+                .length = e.length.?,
+                .reason = std.meta.stringToEnum(Reason, e.reason.?).?,
+            } },
             .option_field => .{ .option_field = .{
                 .type = e.type.?,
                 .name = e.name.?,
@@ -327,7 +430,20 @@ fn checkValues(path: []const u8, i: u32, e: Raw.Entry, diags: *Diagnostics) bool
             if (x.symbols.len == 0) diags.add(path, i, .missing_evidence, "evidence for {s} lists no symbols", .{x.header});
         }
     }
-    inline for (.{ "type", "name", "prefix", "values_from" }) |f| {
+    if (e.method) |m| if (!isMethodKey(m))
+        diags.add(path, i, .bad_value, "\"{s}\" isn't a method: write -[Class selector] or +[Class selector]", .{m});
+    if (e.pointers) |ps| {
+        if (ps.len == 0) diags.add(path, i, .bad_value, "\"pointers\" is empty", .{});
+        for (ps, 0..) |p, k| {
+            if (e.length != null and std.mem.eql(u8, p, e.length.?)) diags.add(path, i, .bad_value, "{s} is both a pointer and the length", .{p});
+            for (ps[0..k]) |q| if (std.mem.eql(u8, p, q)) diags.add(path, i, .bad_value, "{s} is listed twice", .{p});
+        }
+    }
+    inline for (.{ .{ "unit", Unit }, .{ "role", Role }, .{ "reason", Reason } }) |f| {
+        if (@field(e, f[0])) |v| if (std.meta.stringToEnum(f[1], v) == null)
+            diags.add(path, i, .bad_value, "\"" ++ f[0] ++ "\" is {s}; expected one of {s}", .{ v, comptime enumNames(f[1]) });
+    }
+    inline for (.{ "type", "name", "prefix", "values_from", "function", "length" }) |f| {
         if (@field(e, f)) |v| if (v.len == 0) diags.add(path, i, .bad_value, "\"" ++ f ++ "\" is empty", .{});
     }
     if (e.shift != null and e.bits != null) {
@@ -339,6 +455,30 @@ fn checkValues(path: []const u8, i: u32, e: Raw.Entry, diags: *Diagnostics) bool
     return diags.messages.items.len == n;
 }
 
+fn enumNames(comptime E: type) []const u8 {
+    var s: []const u8 = "";
+    for (std.meta.fieldNames(E), 0..) |n, i| s = s ++ (if (i == 0) "" else ", ") ++ n;
+    return s;
+}
+
+/// `-[Class selector]` or `+[Class selector]`.
+pub fn isMethodKey(k: []const u8) bool {
+    if (k.len < 6 or (k[0] != '-' and k[0] != '+') or k[1] != '[' or k[k.len - 1] != ']') return false;
+    const space = std.mem.indexOfScalar(u8, k, ' ') orelse return false;
+    return space > 2 and space < k.len - 2;
+}
+
+/// Splits `-[Class selector]` into its parts.
+pub fn parseMethodKey(k: []const u8) struct { class_method: bool, container: []const u8, selector: []const u8 } {
+    const space = std.mem.indexOfScalar(u8, k, ' ').?;
+    return .{ .class_method = k[0] == '+', .container = k[2..space], .selector = k[space + 1 .. k.len - 1] };
+}
+
+/// The key of a method: `-[NSData getBytes:length:]`.
+pub fn methodKey(gpa: Allocator, class_method: bool, container: []const u8, selector: []const u8) []const u8 {
+    return std.fmt.allocPrint(gpa, "{s}[{s} {s}]", .{ if (class_method) "+" else "-", container, selector }) catch @panic("out of memory");
+}
+
 /// The keys an entry claims; two entries of the same kind can't share one.
 fn keys(gpa: Allocator, s: *const Semantics, e: Entry) []const []const u8 {
     return switch (e.data) {
@@ -346,18 +486,26 @@ fn keys(gpa: Allocator, s: *const Semantics, e: Entry) []const []const u8 {
         .header_owner => |hs| hs,
         .option_field => |f| gpa.dupe([]const u8, &.{std.fmt.allocPrint(gpa, "{s}.{s}", .{ f.type, f.name }) catch @panic("out of memory")}) catch @panic("out of memory"),
         .plain_enum => |t| gpa.dupe([]const u8, &.{t}) catch @panic("out of memory"),
+        .slice => |sl| gpa.dupe([]const u8, &.{std.fmt.allocPrint(gpa, "{s} {s}", .{ sl.target.key(), sl.length }) catch @panic("out of memory")}) catch @panic("out of memory"),
+        .not_slice => |n| gpa.dupe([]const u8, &.{std.fmt.allocPrint(gpa, "{s} {s}", .{ n.target.key(), n.length }) catch @panic("out of memory")}) catch @panic("out of memory"),
     };
+}
+
+/// Entries that share keys across kinds: a candidate is either a slice or
+/// not.
+fn keyKind(k: Kind) Kind {
+    return if (k == .not_slice) .slice else k;
 }
 
 fn checkDuplicates(s: *const Semantics, gpa: Allocator, diags: *Diagnostics) void {
     var seen: std.StringHashMapUnmanaged(Entry) = .empty;
     for (s.entries.items) |e| {
         for (keys(gpa, s, e)) |k| {
-            const full = std.fmt.allocPrint(gpa, "{t} {s}", .{ e.kind(), k }) catch @panic("out of memory");
+            const full = std.fmt.allocPrint(gpa, "{t} {s}", .{ keyKind(e.kind()), k }) catch @panic("out of memory");
             const gop = seen.getOrPut(gpa, full) catch @panic("out of memory");
             if (gop.found_existing) {
                 const first = gop.value_ptr.*;
-                diags.add(s.files.items[e.file].path, e.index, .duplicate, "{t} {s} is already in {s}, entries[{d}]", .{ e.kind(), k, s.files.items[first.file].path, first.index });
+                diags.add(s.files.items[e.file].path, e.index, .duplicate, "{t} {s} is already in {s}, entries[{d}] ({t})", .{ e.kind(), k, s.files.items[first.file].path, first.index, first.kind() });
             } else gop.value_ptr.* = e;
         }
     }
@@ -404,6 +552,31 @@ pub fn optionFields(s: *const Semantics, gpa: Allocator, c_name: []const u8) []c
         else => {},
     };
     return list.items;
+}
+
+/// The slices of a method or function, by key (`-[NSData getBytes:length:]`
+/// or `CGPathAddLines`).
+pub fn slices(s: *const Semantics, gpa: Allocator, key: []const u8) []const Slice {
+    var list: std.ArrayList(Slice) = .empty;
+    for (s.entries.items) |e| switch (e.data) {
+        .slice => |sl| if (std.mem.eql(u8, sl.target.key(), key)) list.append(gpa, sl) catch @panic("out of memory"),
+        else => {},
+    };
+    return list.items;
+}
+
+/// Whether there is a `slice` or `not_slice` entry for this length
+/// parameter of this method or function.
+pub fn reviewed(s: *const Semantics, key: []const u8, length: []const u8) bool {
+    for (s.entries.items) |e| {
+        const t: Target, const l = switch (e.data) {
+            .slice => |x| .{ x.target, x.length },
+            .not_slice => |x| .{ x.target, x.length },
+            else => continue,
+        };
+        if (std.mem.eql(u8, t.key(), key) and std.mem.eql(u8, l, length)) return true;
+    }
+    return false;
 }
 
 pub fn isPlainEnum(s: *const Semantics, c_name: []const u8) bool {
@@ -469,7 +642,7 @@ test "load and look up" {
         \\{"kind":"plain_enum","type":"MTLThing","evidence":[{"header":"Metal/MTLThing.h","symbols":["MTLThing"]}]},
         \\{"kind":"plain_enum","type":"MTLThing","evidence":[{"header":"Metal/MTLThing.h","symbols":["MTLThing"]}]},
         \\{"kind":"plain_enum","type":"MTLOther","prefix":"x","evidence":[{"header":"Metal/MTLThing.h","symbols":["MTLThing"]}]},
-        \\{"kind":"slice"}
+        \\{"kind":"rename"}
         \\]}
     ;
     s.add(a, "semantics/Metal.json", parse(a, "semantics/Metal.json", bytes, &diags).?, &diags);

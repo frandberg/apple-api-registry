@@ -4,6 +4,7 @@
 //!   apple-api extract [options] --output FILE Framework...
 //!   apple-api validate [options] [--facts FILE] --semantics DIR...
 //!   apple-api fmt [--check] PATH...
+//!   apple-api review slices [options] [--facts FILE] [--unreviewed] Framework...
 //!   apple-api sweep [options] [--target TRIPLE]... [--jobs N] [--repeat] [--exclusions FILE] --output DIR [Framework...]
 //!   apple-api list-frameworks [--sdk PATH] [--semantics DIR]...
 //!
@@ -23,6 +24,7 @@
 //!   --facts FILE          validate against these facts instead of extracting
 //!                         every framework that has semantics
 //!   --check               fmt: report files that aren't formatted, change nothing
+//!   --unreviewed          review: leave out candidates that have an entry
 //!   --jobs N              sweep: extractions to run at once (default: CPU count)
 //!   --repeat              sweep: extract everything twice and compare
 //!   --exclusions FILE     sweep: frameworks known not to parse, and why
@@ -34,6 +36,7 @@ const Semantics = @import("semantics").Semantics;
 const extract = @import("extract/extract.zig");
 const validate = @import("validate/validate.zig");
 const sweep = @import("sweep/sweep.zig");
+const slices = @import("review/slices.zig");
 
 fn usage() noreturn {
     std.debug.print(
@@ -42,6 +45,7 @@ fn usage() noreturn {
         \\                         [--module-cache DIR] [--no-api-notes] --output FILE Framework...
         \\       apple-api validate [extract options] [--facts FILE] --semantics DIR...
         \\       apple-api fmt [--check] PATH...
+        \\       apple-api review slices [extract options] [--facts FILE] [--unreviewed] Framework...
         \\       apple-api sweep [extract options] [--target TRIPLE]... [--jobs N] [--repeat]
         \\                       [--exclusions FILE] --output DIR [Framework...]
         \\       apple-api list-frameworks [--sdk PATH] [--semantics DIR]...
@@ -62,6 +66,7 @@ pub fn main(init: std.process.Init) !void {
     var facts_path: ?[]const u8 = null;
     var check = false;
     var repeat = false;
+    var unreviewed = false;
     var jobs: ?usize = null;
     var exclusions_path: ?[]const u8 = null;
     var targets: std.ArrayList([]const u8) = .empty;
@@ -109,6 +114,8 @@ pub fn main(init: std.process.Init) !void {
             try pass.append(gpa, a);
         } else if (std.mem.eql(u8, a, "--repeat")) {
             repeat = true;
+        } else if (std.mem.eql(u8, a, "--unreviewed")) {
+            unreviewed = true;
         } else if (std.mem.eql(u8, a, "--check")) {
             check = true;
         } else if (std.mem.startsWith(u8, a, "-")) {
@@ -156,6 +163,27 @@ pub fn main(init: std.process.Init) !void {
             .exclusions = exclusions,
         });
         if (!ok) std.process.exit(1);
+        return;
+    }
+
+    if (std.mem.eql(u8, command, "review")) {
+        // review slices Framework...: candidates in those frameworks' headers.
+        if (positional.items.len < 2 or !std.mem.eql(u8, positional.items[0], "slices")) usage();
+        const frameworks = positional.items[1..];
+        const facts = if (facts_path) |path|
+            try facts_mod.json.read(gpa, try std.Io.Dir.cwd().readFileAlloc(io, path, gpa, .unlimited))
+        else blk: {
+            // `System` isn't a framework: name its headers with --header.
+            var fws: std.ArrayList([]const u8) = .empty;
+            for (frameworks) |f| if (!std.mem.eql(u8, f, "System")) try fws.append(gpa, f);
+            opts.frameworks = fws.items;
+            break :blk try extract.extract(gpa, io, opts);
+        };
+        var buf: [64 * 1024]u8 = undefined;
+        var w = std.Io.File.stdout().writer(io, &buf);
+        const n = try slices.review(gpa, &facts, &sem, .{ .frameworks = frameworks, .unreviewed = unreviewed }, &w.interface);
+        try w.interface.flush();
+        std.debug.print("{d} candidates\n", .{n});
         return;
     }
 
@@ -241,4 +269,5 @@ fn fmt(gpa: std.mem.Allocator, io: std.Io, paths: []const []const u8, check: boo
 test {
     _ = validate;
     _ = sweep;
+    _ = slices;
 }

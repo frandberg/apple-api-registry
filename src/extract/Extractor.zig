@@ -255,7 +255,9 @@ fn fill(c: *Extractor, d: *Facts.Decl, cur: clang.Cursor) void {
         },
         .function => {
             d.result = c.intern(lib.getCursorResultType(cur));
-            d.params = c.params(cur);
+            const ps = c.params(cur);
+            c.addBounds(cur, ps);
+            d.params = ps;
             d.variadic = lib.Cursor_isVariadic(cur) != 0;
             d.is_inline = lib.Cursor_isFunctionInlined(cur) != 0;
             const mangled = lib.str(c.gpa, lib.Cursor_getMangling(cur));
@@ -286,7 +288,7 @@ fn lineOf(c: *Extractor, cur: clang.Cursor) u32 {
     return if (c.location(cur)) |l| l.line else 0;
 }
 
-fn params(c: *Extractor, cur: clang.Cursor) []const Facts.Param {
+fn params(c: *Extractor, cur: clang.Cursor) []Facts.Param {
     const lib = c.lib;
     const n: usize = @intCast(@max(0, lib.Cursor_getNumArguments(cur)));
     const list = c.gpa.alloc(Facts.Param, n) catch oom();
@@ -295,6 +297,35 @@ fn params(c: *Extractor, cur: clang.Cursor) []const Facts.Param {
         p.* = .{ .name = lib.spelling(c.gpa, a), .type = c.intern(lib.getCursorType(a)) };
     }
     return list;
+}
+
+/// Finds `__counted_by(n)` and friends in a function's declaration. They
+/// come before the parameter's name (`T *__counted_by(n) p`) or after it
+/// (`T *p __counted_by(n)`).
+fn addBounds(c: *Extractor, cur: clang.Cursor, ps: []Facts.Param) void {
+    // Tokenizing is slow; only functions with pointer parameters can have
+    // bounds.
+    for (0..ps.len) |i| {
+        const t = c.lib.getCanonicalType(c.lib.getCursorType(c.lib.Cursor_getArgument(cur, @intCast(i))));
+        if (t.kind == clang.TypeKind.pointer) break;
+    } else return;
+    const tokens = c.lib.tokenSpellings(c.gpa, cur);
+    for (tokens, 0..) |t, k| {
+        const kind = std.meta.stringToEnum(Facts.Bounds.Which, if (std.mem.startsWith(u8, t, "__")) t[2..] else continue) orelse continue;
+        if (k + 3 >= tokens.len or !std.mem.eql(u8, tokens[k + 1], "(") or !std.mem.eql(u8, tokens[k + 3], ")")) continue;
+        const bounds: Facts.Bounds = .{ .kind = kind, .expr = tokens[k + 2] };
+        // The parameter named right after the closing parenthesis, or right
+        // before the macro.
+        const after = if (k + 4 < tokens.len) tokens[k + 4] else "";
+        const before = if (k > 0) tokens[k - 1] else "";
+        for (ps) |*p| {
+            if (p.name.len == 0 or p.bounds != null) continue;
+            if (std.mem.eql(u8, p.name, after) or std.mem.eql(u8, p.name, before)) {
+                p.bounds = bounds;
+                break;
+            }
+        }
+    }
 }
 
 fn methods(c: *Extractor, container: clang.Cursor) []const Facts.Method {

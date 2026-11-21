@@ -87,9 +87,20 @@ pub const Loc = struct {
     column: u32,
 };
 
+/// A `-fbounds-safety` annotation on a pointer parameter, as written:
+/// `__counted_by(count)`. The SDK's macros expand to nothing in normal
+/// builds, so these come from the source text.
+pub const Bounds = struct {
+    pub const Which = enum { counted_by, sized_by, counted_by_or_null, sized_by_or_null, ended_by };
+    kind: Which,
+    /// The macro's argument: usually another parameter's name.
+    expr: []const u8,
+};
+
 pub const Param = struct {
     name: []const u8,
     type: TypeRef,
+    bounds: ?Bounds = null,
 };
 
 /// Attribute cursor kinds on a declaration (CXCursorKind, 400...), in order.
@@ -206,11 +217,25 @@ types: []const Type = &.{},
 
 /// Key -> declaration, over `decls` and `nested`.
 by_key: std.StringHashMapUnmanaged(*const Decl) = .empty,
+/// Class key -> its categories, in declaration order.
+categories: std.StringHashMapUnmanaged(std.ArrayList(*const Decl)) = .empty,
 
 pub fn index(f: *Facts, gpa: std.mem.Allocator) !void {
     f.by_key = .empty;
+    f.categories = .empty;
     for (f.decls) |*d| try f.by_key.put(gpa, d.usr, d);
     for (f.nested) |*d| try f.by_key.put(gpa, d.usr, d);
+    for (f.decls) |*d| {
+        if (d.kind != .category or d.super.len == 0) continue;
+        const gop = try f.categories.getOrPut(gpa, d.super);
+        if (!gop.found_existing) gop.value_ptr.* = .empty;
+        try gop.value_ptr.append(gpa, d);
+    }
+}
+
+/// The categories of the class with key `class`.
+pub fn categoriesOf(f: *const Facts, class: []const u8) []const *const Decl {
+    return if (f.categories.get(class)) |list| list.items else &.{};
 }
 
 pub fn ty(f: *const Facts, r: TypeRef) *const Type {
@@ -243,4 +268,40 @@ pub fn desugar(f: *const Facts, r_in: TypeRef, nullability: *Nullability) TypeRe
             else => return r,
         }
     }
+}
+
+/// The names a method declared in `container` can be looked up by, most
+/// specific first: the container (for a category, its class), its
+/// superclasses, and every protocol any of them adopts or extends. Semantics
+/// keyed on one of these names (`-[NSData getBytes:length:]`) apply to the
+/// method wherever it is declared or inherited.
+pub fn ancestry(f: *const Facts, gpa: std.mem.Allocator, container: *const Decl) []const []const u8 {
+    var names: std.ArrayList([]const u8) = .empty;
+    var protocols: std.ArrayList(*const Decl) = .empty;
+    var c: ?*const Decl = if (container.kind == .category) f.decl(container.super) else container;
+    var guard: usize = 0;
+    while (c) |d| : (c = if (d.kind == .class) f.decl(d.super) else null) {
+        guard += 1;
+        if (guard > 64) break;
+        appendName(gpa, &names, d.name);
+        if (d.kind == .protocol) protocols.append(gpa, d) catch @panic("out of memory");
+        for (d.protocols) |p| if (f.decl(p)) |pd| protocols.append(gpa, pd) catch @panic("out of memory");
+        if (d.kind == .class) for (f.categoriesOf(d.usr)) |cat| {
+            for (cat.protocols) |p| if (f.decl(p)) |pd| protocols.append(gpa, pd) catch @panic("out of memory");
+        };
+    }
+    // Breadth first through the protocols' own protocols.
+    var i: usize = 0;
+    while (i < protocols.items.len and i < 256) : (i += 1) {
+        const p = protocols.items[i];
+        appendName(gpa, &names, p.name);
+        for (p.protocols) |k| if (f.decl(k)) |pd| protocols.append(gpa, pd) catch @panic("out of memory");
+    }
+    return names.items;
+}
+
+fn appendName(gpa: std.mem.Allocator, names: *std.ArrayList([]const u8), name: []const u8) void {
+    if (name.len == 0) return;
+    for (names.items) |n| if (std.mem.eql(u8, n, name)) return;
+    names.append(gpa, name) catch @panic("out of memory");
 }

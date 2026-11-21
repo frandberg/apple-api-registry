@@ -28,7 +28,26 @@ for headers.
 | `option_field` | `type`, `name`, `prefix`, `suffix`?, `only`?, `skip`?, `values_from`?, `shift`, `bits`, `evidence` | Bits `shift` to `shift + bits` of options type `type` hold one value, not separate flags. The values are the constants named `prefix…suffix` (of `values_from` if given), limited to `only` and without `skip`. |
 | `plain_enum` | `type`, `evidence` | `type` is declared as options (`NS_OPTIONS`, `CF_OPTIONS`) but takes one value at a time. |
 
+| `slice` | `method` or `function`, `pointers`, `length`, `unit`, `role`? | Each of `pointers` points to `length` elements (`unit: elements`) or bytes (`unit: bytes`). `role` is `count` (default: the callee uses exactly that many) or `capacity` (it writes up to that many into a buffer). |
+| `not_slice` | `method` or `function`, `length`, `reason` | A candidate (see below) that isn't a slice: `single_value` (the pointer is to one value), `not_a_length`, `strided` (the length is in other units, like rows), `retained` (the callee keeps the pointer after the call, as `NoCopy` initializers do). |
+
 `?` marks optional fields.
+
+### Methods and slices
+
+A method is named `-[Class selector]` or `+[Class selector]`, by the class
+(or one of its categories) or protocol that declares it. An entry applies
+wherever the method appears: in subclasses, in redeclarations further down
+the hierarchy and in classes that adopt the protocol. Parameters are named
+as in the header.
+
+`apple-api review slices Framework...` lists the candidates: integer
+parameters named like a length (`count`, `length`, `maxLength`,
+`numIndices`, `cnt`, …) next to pointers to data, plus parameters with
+`__counted_by` or `__sized_by`. Each is printed as a `slice` entry to keep,
+trim (`CGPathAddLines`' transform `m` is one value) or turn into a
+`not_slice`. With `--unreviewed` it lists only candidates without an entry;
+Foundation, Metal and CoreGraphics have none left.
 
 ### Evidence
 
@@ -58,8 +77,8 @@ The codes are stable:
 | `unsupported_kind` | An unknown kind, or one the tool reading the file doesn't support. |
 | `missing_field`, `extra_field` | A field the kind requires is missing, or one it doesn't take is present. |
 | `bad_value` | An empty name or list, or bits outside 0..64. |
-| `missing_evidence` | No evidence, or evidence without symbols. |
-| `duplicate` | Two entries of the same kind for the same key, in any of the directories. |
+| `missing_evidence` | No evidence, or evidence without symbols. (`slice` and `not_slice` don't need evidence: the declaration is the evidence.) |
+| `duplicate` | Two entries of the same kind for the same key, in any of the directories; a `slice` and a `not_slice` for the same length count as the same kind. |
 | `conflict` | A type is both a `plain_enum` and has an `option_field`. |
 | `unknown_header` | A header isn't among the parsed headers. |
 | `unknown_type`, `unknown_values_from` | The type isn't an enum in the parsed headers. |
@@ -71,6 +90,11 @@ The codes are stable:
 | `overlap` | Two fields of a type share bits. |
 | `value_outside_field` | A value of the field has bits outside it; add it to `skip` or fix `shift` and `bits`. |
 | `no_match` | No constant is a value of the field. |
+| `unknown_target` | The method or function isn't in the parsed headers. |
+| `unknown_param` | It has no parameter of that name. |
+| `not_pointer`, `not_integer` | A pointer isn't a pointer to data (functions, blocks and opaque structs aren't), or the length isn't an integer. |
+| `void_elements` | A `void *` can only have a length in bytes. |
+| `const_capacity` | A `capacity` buffer must be writable. |
 
 ## Rules
 

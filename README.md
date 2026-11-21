@@ -27,6 +27,7 @@ zig-out/bin/apple-api extract --semantics semantics --output facts.json Foundati
 zig-out/bin/apple-api list-frameworks --semantics semantics
 zig-out/bin/apple-api validate --semantics semantics   # check the semantics against the SDK
 zig-out/bin/apple-api fmt semantics                    # canonical formatting (--check to only report)
+zig-out/bin/apple-api review slices --semantics semantics --unreviewed AppKit   # pointer + length candidates
 zig-out/bin/apple-api sweep --semantics semantics --repeat --exclusions validate/sweep.json --output sweep
 zig build test                  # fixture, determinism and semantics tests
 ```
@@ -48,7 +49,9 @@ macOS SDK only so far. The extractor covers every framework with headers in
 the macOS 26.5 SDK, and consumers such as darwin-zig generate identical
 bindings from its facts as from libclang directly. Semantics so far:
 umbrella headers, header ownership, option-set bit fields and plain enums,
-for 11 frameworks. Pointer + length parameters are next.
+for 11 frameworks, and pointer + length parameters (`slice`) for every
+candidate in Foundation, Metal and CoreGraphics. `apple-api review slices
+--unreviewed Framework` lists what's left elsewhere.
 
 ## Legal
 

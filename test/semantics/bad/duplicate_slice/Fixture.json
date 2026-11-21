@@ -1,0 +1,4 @@
+{"$schema":"../../../../schema/semantics.schema.json","format":1,"framework":"Fixture","entries":[
+{"kind":"slice","function":"FXFillPoints","pointers":["points"],"length":"count","unit":"elements"},
+{"kind":"not_slice","function":"FXFillPoints","length":"count","reason":"single_value"}
+]}
