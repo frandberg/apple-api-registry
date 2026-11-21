@@ -11,10 +11,12 @@ jobs:
           version: 0.17.0
       - name: Build and test
         run: zig build test
+      - name: Validate the semantics against the SDK
+        run: zig-out/bin/apple-api validate --semantics semantics
       - name: Extract Foundation and AppKit
         run: zig-out/bin/apple-api extract --semantics semantics --output facts.json Foundation AppKit
       - name: Validate against the schemas
         run: |
           pipx install check-jsonschema
           check-jsonschema --schemafile schema/facts.schema.json facts.json test/expected/Fixture.facts.json
-          check-jsonschema --schemafile schema/semantics.schema.json semantics/*.json
+          check-jsonschema --schemafile schema/semantics.schema.json semantics/*.json test/semantics/good/*.json

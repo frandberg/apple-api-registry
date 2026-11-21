@@ -25,19 +25,22 @@ It has two layers:
 zig build                       # builds zig-out/bin/apple-api (needs Zig 0.17 and Xcode)
 zig-out/bin/apple-api extract --semantics semantics --output facts.json Foundation AppKit
 zig-out/bin/apple-api list-frameworks --semantics semantics
-zig build test                  # fixture and determinism tests
+zig-out/bin/apple-api validate --semantics semantics   # check the semantics against the SDK
+zig-out/bin/apple-api fmt semantics                    # canonical formatting (--check to only report)
+zig build test                  # fixture, determinism and semantics tests
 ```
 
 From a Zig build, depend on this package and run its `apple-api` artifact;
-the `facts` module reads the JSON (see `build.zig`).
+the `facts` module reads the facts JSON and the `semantics` module the
+semantics (see `build.zig`).
 
 ## Status
 
 macOS SDK only so far. The extractor covers every framework with headers in
 the macOS 26.5 SDK, and consumers such as darwin-zig generate identical
 bindings from its facts as from libclang directly. Semantics so far:
-`umbrella` (IOKit). Option-set bit fields, plain enums and pointer + length
-parameters are being moved here from darwin-zig.
+umbrella headers, header ownership, option-set bit fields and plain enums,
+for 11 frameworks. Pointer + length parameters are next.
 
 ## Legal
 

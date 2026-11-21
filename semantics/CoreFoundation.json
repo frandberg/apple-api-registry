@@ -1,0 +1,3 @@
+{"$schema":"../schema/semantics.schema.json","format":1,"framework":"CoreFoundation","entries":[
+{"kind":"option_field","type":"CFSocketCallBackType","name":"receive","prefix":"kCFSocket","suffix":"CallBack","only":["kCFSocketNoCallBack","kCFSocketReadCallBack","kCFSocketAcceptCallBack","kCFSocketDataCallBack"],"shift":0,"bits":2,"evidence":[{"header":"CoreFoundation/CFSocket.h","symbols":["kCFSocketReadCallBack","kCFSocketAcceptCallBack","kCFSocketDataCallBack","kCFSocketConnectCallBack"]}]}
+]}

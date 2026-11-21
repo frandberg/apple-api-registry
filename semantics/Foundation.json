@@ -1,0 +1,7 @@
+{"$schema":"../schema/semantics.schema.json","format":1,"framework":"Foundation","entries":[
+{"kind":"header_owner","headers":["objc/NSObject.h","objc/NSObjCRuntime.h"]},
+{"kind":"option_field","type":"NSStringEnumerationOptions","name":"by","prefix":"NSStringEnumerationBy","shift":0,"bits":8,"evidence":[{"header":"Foundation/NSString.h","symbols":["NSStringEnumerationByDeletionClusters","NSStringEnumerationReverse"]}]},
+{"kind":"option_field","type":"NSPointerFunctionsOptions","name":"memory","prefix":"NSPointerFunctions","suffix":"Memory","shift":0,"bits":8,"evidence":[{"header":"Foundation/NSPointerFunctions.h","symbols":["NSPointerFunctionsStrongMemory","NSPointerFunctionsObjectPersonality","NSPointerFunctionsCopyIn"]}]},
+{"kind":"option_field","type":"NSPointerFunctionsOptions","name":"personality","prefix":"NSPointerFunctions","suffix":"Personality","shift":8,"bits":8,"evidence":[{"header":"Foundation/NSPointerFunctions.h","symbols":["NSPointerFunctionsStrongMemory","NSPointerFunctionsObjectPersonality","NSPointerFunctionsCopyIn"]}]},
+{"kind":"option_field","type":"NSDataWritingOptions","name":"file_protection","prefix":"NSDataWritingFileProtection","skip":["NSDataWritingFileProtectionMask"],"shift":28,"bits":4,"evidence":[{"header":"Foundation/NSData.h","symbols":["NSDataWritingFileProtectionMask"]}]}
+]}

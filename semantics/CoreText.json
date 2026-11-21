@@ -1,0 +1,6 @@
+{"$schema":"../schema/semantics.schema.json","format":1,"framework":"CoreText","entries":[
+{"kind":"option_field","type":"CTFontSymbolicTraits","name":"class","prefix":"kCTFontClass","values_from":"CTFontStylisticClass","shift":28,"bits":4,"evidence":[{"header":"CoreText/CTFontTraits.h","symbols":["kCTFontTraitClassMask","kCTFontClassMaskShift"]}]},
+{"kind":"option_field","type":"CTFontStylisticClass","name":"class","prefix":"kCTFontClass","shift":28,"bits":4,"evidence":[{"header":"CoreText/CTFontTraits.h","symbols":["kCTFontTraitClassMask","kCTFontClassMaskShift"]}]},
+{"kind":"option_field","type":"CTUnderlineStyle","name":"style","prefix":"kCTUnderlineStyle","shift":0,"bits":8,"evidence":[{"header":"CoreText/CTStringAttributes.h","symbols":["kCTUnderlineStyleDouble","kCTUnderlinePatternDot"]}]},
+{"kind":"option_field","type":"CTUnderlineStyleModifiers","name":"pattern","prefix":"kCTUnderlinePattern","shift":8,"bits":8,"evidence":[{"header":"CoreText/CTStringAttributes.h","symbols":["kCTUnderlinePatternDot"]}]}
+]}

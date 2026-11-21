@@ -1,0 +1,5 @@
+{"$schema":"../schema/semantics.schema.json","format":1,"framework":"Metal","entries":[
+{"kind":"option_field","type":"MTLResourceOptions","name":"cpu_cache_mode","prefix":"MTLResourceCPUCacheMode","shift":0,"bits":4,"evidence":[{"header":"Metal/MTLResource.h","symbols":["MTLResourceCPUCacheModeShift","MTLResourceCPUCacheModeMask"]}]},
+{"kind":"option_field","type":"MTLResourceOptions","name":"storage_mode","prefix":"MTLResourceStorageMode","shift":4,"bits":4,"evidence":[{"header":"Metal/MTLResource.h","symbols":["MTLResourceStorageModeShift","MTLResourceStorageModeMask"]}]},
+{"kind":"option_field","type":"MTLResourceOptions","name":"hazard_tracking_mode","prefix":"MTLResourceHazardTrackingMode","shift":8,"bits":2,"evidence":[{"header":"Metal/MTLResource.h","symbols":["MTLResourceHazardTrackingModeShift","MTLResourceHazardTrackingModeMask"]}]}
+]}

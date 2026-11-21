@@ -37,7 +37,7 @@ Every header a declaration comes from. `name` is include-style:
 
 `framework` is the innermost `X.framework` in the path. Attributing a
 header to a different framework, as with `CFCGTypes.h` and CoreGraphics, is a
-semantic decision, not a fact.
+semantic decision, not a fact: a `header_owner` entry.
 
 ## `decls`
 

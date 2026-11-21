@@ -1,0 +1,8 @@
+{"$schema":"../schema/semantics.schema.json","format":1,"framework":"AppKit","entries":[
+{"kind":"option_field","type":"NSUnderlineStyle","name":"style","prefix":"NSUnderlineStyle","only":["NSUnderlineStyleNone","NSUnderlineStyleSingle","NSUnderlineStyleThick","NSUnderlineStyleDouble"],"shift":0,"bits":8,"evidence":[{"header":"AppKit/NSAttributedString.h","symbols":["NSUnderlineStyleDouble","NSUnderlineStylePatternDot","NSUnderlineStyleByWord"]}]},
+{"kind":"option_field","type":"NSUnderlineStyle","name":"pattern","prefix":"NSUnderlineStylePattern","shift":8,"bits":7,"evidence":[{"header":"AppKit/NSAttributedString.h","symbols":["NSUnderlineStylePatternDot","NSUnderlineStyleByWord"]}]},
+{"kind":"option_field","type":"NSLayoutFormatOptions","name":"direction","prefix":"NSLayoutFormatDirection","skip":["NSLayoutFormatDirectionMask"],"shift":16,"bits":2,"evidence":[{"header":"AppKit/NSLayoutConstraint.h","symbols":["NSLayoutFormatDirectionMask"]}]},
+{"kind":"option_field","type":"NSTableViewAnimationOptions","name":"effect","prefix":"NSTableViewAnimationEffect","shift":0,"bits":4,"evidence":[{"header":"AppKit/NSTableView.h","symbols":["NSTableViewAnimationEffectGap","NSTableViewAnimationSlideUp"]}]},
+{"kind":"option_field","type":"NSTableViewAnimationOptions","name":"slide","prefix":"NSTableViewAnimationSlide","shift":4,"bits":4,"evidence":[{"header":"AppKit/NSTableView.h","symbols":["NSTableViewAnimationSlideUp"]}]},
+{"kind":"option_field","type":"NSFontDescriptorSymbolicTraits","name":"class","prefix":"NSFontDescriptorClass","skip":["NSFontDescriptorClassMask"],"shift":28,"bits":4,"evidence":[{"header":"AppKit/NSFontDescriptor.h","symbols":["NSFontDescriptorClassMask"]}]}
+]}

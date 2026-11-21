@@ -9,7 +9,8 @@ const std = @import("std");
 ///     extract.addArg("--output");
 ///     const facts = extract.addOutputFileArg("facts.json");
 ///     extract.addArgs(&.{ "Foundation", "AppKit" });
-///     // and read it with the "facts" module: registry.module("facts")
+///     // and read it with the "facts" module: registry.module("facts"),
+///     // and the semantics with registry.module("semantics")
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
@@ -21,7 +22,15 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
     });
 
-    // The extractor (loads libclang at run time).
+    // The semantics model, its loader and the canonical writer, for tools
+    // that consume semantics.
+    const semantics = b.addModule("semantics", .{
+        .root_source_file = b.path("src/semantics/root.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+
+    // The extractor (loads libclang at run time) and validator.
     const exe = b.addExecutable(.{
         .name = "apple-api",
         .root_module = b.createModule(.{
@@ -29,7 +38,10 @@ pub fn build(b: *std.Build) void {
             .target = target,
             .optimize = optimize,
             .link_libc = true,
-            .imports = &.{.{ .name = "facts", .module = facts }},
+            .imports = &.{
+                .{ .name = "facts", .module = facts },
+                .{ .name = "semantics", .module = semantics },
+            },
         }),
     });
     b.installArtifact(exe);
@@ -39,7 +51,9 @@ pub fn build(b: *std.Build) void {
     b.step("run", "Run apple-api").dependOn(&run.step);
 
     const test_step = b.step("test", "Run the tests");
-    test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = facts })).step);
+    for ([_]*std.Build.Module{ facts, semantics, exe.root_module }) |m| {
+        test_step.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = m })).step);
+    }
 
     // The fixture's facts must match the committed ones, and two extractions
     // must be identical.
@@ -66,10 +80,66 @@ pub fn build(b: *std.Build) void {
         test_step.dependOn(&check.step);
     }
 
+    // The semantics in this repository are formatted, and so are the tests'.
+    const fmt_check = b.addRunArtifact(exe);
+    fmt_check.addArgs(&.{ "fmt", "--check" });
+    fmt_check.addDirectoryArg(b.path("semantics"));
+    fmt_check.addDirectoryArg(b.path("test/semantics/good"));
+    test_step.dependOn(&fmt_check.step);
+
+    // Semantics for the fixture: the good ones validate (extracting the
+    // fixture), each bad one fails with its code.
+    const good = b.addRunArtifact(exe);
+    good.addArgs(&.{ "validate", "--framework-dir" });
+    good.addDirectoryArg(b.path("test/fixtures"));
+    good.addArg("--semantics");
+    good.addDirectoryArg(b.path("test/semantics/good"));
+    good.expectExitCode(0);
+    test_step.dependOn(&good.step);
+    for (bad_semantics) |case| {
+        const bad = b.addRunArtifact(exe);
+        bad.setName(b.fmt("validate bad/{s}", .{case[0]}));
+        bad.addArgs(&.{ "validate", "--facts" });
+        bad.addFileArg(expected);
+        bad.addArg("--framework-dir");
+        bad.addDirectoryArg(b.path("test/fixtures"));
+        bad.addArg("--semantics");
+        bad.addDirectoryArg(b.path(b.fmt("test/semantics/bad/{s}", .{case[0]})));
+        bad.addCheck(.{ .expect_stderr_match = b.fmt(": {s}: ", .{case[1]}) });
+        bad.expectExitCode(1);
+        test_step.dependOn(&bad.step);
+    }
+
     const update = b.addUpdateSourceFiles();
     update.addCopyFileToSource(outputs[0], "test/expected/Fixture.facts.json");
     b.step("update-fixtures", "Regenerate test/expected from the fixtures").dependOn(&update.step);
 }
+
+/// test/semantics/bad/<case> and the code `apple-api validate` must report.
+const bad_semantics = [_][2][]const u8{
+    .{ "json", "json" },
+    .{ "framework_name", "framework_name" },
+    .{ "unsupported_kind", "unsupported_kind" },
+    .{ "missing_field", "missing_field" },
+    .{ "extra_field", "extra_field" },
+    .{ "missing_evidence", "missing_evidence" },
+    .{ "bad_value", "bad_value" },
+    .{ "duplicate", "duplicate" },
+    .{ "conflict", "conflict" },
+    .{ "unknown_header", "unknown_header" },
+    .{ "unknown_type", "unknown_type" },
+    .{ "unknown_symbol", "unknown_symbol" },
+    .{ "unknown_constant", "unknown_constant" },
+    .{ "unknown_values_from", "unknown_values_from" },
+    .{ "wrong_owner", "wrong_owner" },
+    .{ "not_needed_plain_enum", "not_needed" },
+    .{ "not_needed_header_owner", "not_needed" },
+    .{ "not_needed_umbrella", "not_needed" },
+    .{ "bits_range", "bits_range" },
+    .{ "overlap", "overlap" },
+    .{ "value_outside_field", "value_outside_field" },
+    .{ "no_match", "no_match" },
+};
 
 /// `apple-api extract` on test/fixtures; the caller adds `--output FILE Fixture`.
 fn extractFixture(b: *std.Build, exe: *std.Build.Step.Compile) *std.Build.Step.Run {

@@ -1,0 +1,7 @@
+{"$schema":"../schema/semantics.schema.json","format":1,"framework":"CoreGraphics","entries":[
+{"kind":"header_owner","headers":["CoreFoundation/CFCGTypes.h"]},
+{"kind":"option_field","type":"CGBitmapInfo","name":"alpha","prefix":"kCGImageAlpha","values_from":"CGImageAlphaInfo","shift":0,"bits":5,"evidence":[{"header":"CoreGraphics/CGImage.h","symbols":["kCGBitmapAlphaInfoMask","CGBitmapInfoMake"]}]},
+{"kind":"option_field","type":"CGBitmapInfo","name":"component","prefix":"kCGImageComponent","values_from":"CGImageComponentInfo","shift":8,"bits":4,"evidence":[{"header":"CoreGraphics/CGImage.h","symbols":["kCGBitmapComponentInfoMask","CGBitmapInfoMake"]}]},
+{"kind":"option_field","type":"CGBitmapInfo","name":"byte_order","prefix":"kCGImageByteOrder","skip":["kCGImageByteOrderMask"],"values_from":"CGImageByteOrderInfo","shift":12,"bits":3,"evidence":[{"header":"CoreGraphics/CGImage.h","symbols":["kCGBitmapByteOrderInfoMask","CGBitmapInfoMake"]}]},
+{"kind":"option_field","type":"CGBitmapInfo","name":"pixel_format","prefix":"kCGImagePixelFormat","skip":["kCGImagePixelFormatMask"],"values_from":"CGImagePixelFormatInfo","shift":16,"bits":4,"evidence":[{"header":"CoreGraphics/CGImage.h","symbols":["kCGBitmapPixelFormatInfoMask","CGBitmapInfoMake"]}]}
+]}

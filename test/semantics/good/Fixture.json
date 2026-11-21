@@ -1,0 +1,5 @@
+{"$schema":"../../../schema/semantics.schema.json","format":1,"framework":"Fixture","entries":[
+{"kind":"header_owner","headers":["FixtureBase/FixtureBase.h"]},
+{"kind":"option_field","type":"FXOptions","name":"mode","prefix":"FXOptionMode","shift":4,"bits":2,"evidence":[{"header":"Fixture/Fixture.h","symbols":["FXOptionModeShift","FXOptionModeMask"]}]},
+{"kind":"plain_enum","type":"FXKind","evidence":[{"header":"Fixture/Fixture.h","symbols":["FXKindOne","FXKindTwo","FXKindThree"]}]}
+]}

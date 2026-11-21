@@ -9,16 +9,30 @@
 #define FX_INNER __attribute__((objc_returns_inner_pointer))
 #define FX_OPTIONS(T, N) enum __attribute__((flag_enum, enum_extensibility(open))) N : T N; enum N : T
 
+#import <FixtureBase/FixtureBase.h>
+
 typedef signed char BOOL;
 typedef long FXInteger;
 typedef unsigned long FXUInteger;
+
+// A two-bit field of FXOptions: an `option_field` in the semantics.
+#define FXOptionModeShift 4
+#define FXOptionModeMask (3UL << FXOptionModeShift)
 
 typedef FX_OPTIONS(FXUInteger, FXOptions) {
     FXOptionNone = 0,
     FXOptionA = 1 << 0,
     FXOptionB = 1 << 1,
-    FXOptionModeTwo = 2 << 4,
+    FXOptionModeOne = 1 << FXOptionModeShift,
+    FXOptionModeTwo = 2 << FXOptionModeShift,
     FXOptionAll = ~0UL,
+};
+
+// Declared as options, but one value at a time: a `plain_enum`.
+typedef FX_OPTIONS(unsigned int, FXKind) {
+    FXKindOne = 1,
+    FXKindTwo = 2,
+    FXKindThree = 3,
 };
 
 typedef enum : FXInteger { FXSmall = -1, FXLarge = 0x7fffffffffffffff } FXSigned;
@@ -38,6 +52,7 @@ void FXFunction(const char *name, FXInteger count, ...);
 __attribute__((overloadable)) void FXOverloaded(int);
 __attribute__((overloadable)) void FXOverloaded(float);
 typedef void FXCallback(int value);
+FXSize FXMakeSize(double width, double height);
 FXCallback *FXGetCallback(void);
 
 @class NSError;

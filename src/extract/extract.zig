@@ -5,15 +5,16 @@ const Allocator = std.mem.Allocator;
 const Facts = @import("facts").Facts;
 const clang = @import("clang.zig");
 const Extractor = @import("Extractor.zig");
+const Semantics = @import("semantics").Semantics;
 
 /// Name of the synthetic source file holding the `#import`s.
 pub const umbrella_file_name = "apple_api_umbrella.m";
 
 pub const Options = struct {
-    /// Frameworks to import; each is `<Name/Name.h>` unless `umbrellas` says otherwise.
+    /// Frameworks to import; each is `<Name/Name.h>` unless an `umbrella`
+    /// entry in `semantics` says otherwise.
     frameworks: []const []const u8,
-    /// Framework -> headers to import instead of `<Name/Name.h>` (semantics `umbrella` entries).
-    umbrellas: *const std.StringHashMapUnmanaged([]const []const u8),
+    semantics: *const Semantics,
     /// Extra headers to import, after the frameworks'.
     headers: []const []const u8 = &.{},
     /// SDK root (default: `xcrun --sdk macosx --show-sdk-path`).
@@ -40,7 +41,7 @@ pub fn extract(gpa: Allocator, io: std.Io, opts: Options) !Facts {
     // One translation unit that imports every requested framework.
     var imports: std.ArrayList([]const u8) = .empty;
     for (opts.frameworks) |f| {
-        if (opts.umbrellas.get(f)) |headers| {
+        if (opts.semantics.umbrella(f)) |headers| {
             for (headers) |h| try imports.append(gpa, h);
         } else {
             try imports.append(gpa, try std.fmt.allocPrint(gpa, "{s}/{s}.h", .{ f, f }));
@@ -116,7 +117,7 @@ pub fn extract(gpa: Allocator, io: std.Io, opts: Options) !Facts {
 
 /// Frameworks in the SDK that have an umbrella header (`Name.framework/Headers/Name.h`)
 /// or an `umbrella` entry, sorted.
-pub fn listFrameworks(gpa: Allocator, io: std.Io, sdk: ?[]const u8, umbrellas: *const std.StringHashMapUnmanaged([]const []const u8)) ![]const []const u8 {
+pub fn listFrameworks(gpa: Allocator, io: std.Io, sdk: ?[]const u8, semantics: *const Semantics) ![]const []const u8 {
     const sdk_path = sdk orelse try run(gpa, io, &.{ "xcrun", "--sdk", "macosx", "--show-sdk-path" });
     const fw_path = try std.fs.path.join(gpa, &.{ sdk_path, "System/Library/Frameworks" });
     var dir = try std.Io.Dir.cwd().openDir(io, fw_path, .{ .iterate = true });
@@ -128,7 +129,7 @@ pub fn listFrameworks(gpa: Allocator, io: std.Io, sdk: ?[]const u8, umbrellas: *
         const name = try gpa.dupe(u8, entry.name[0 .. entry.name.len - ".framework".len]);
         const umbrella = try std.fmt.allocPrint(gpa, "{s}/Headers/{s}.h", .{ entry.name, name });
         const has_umbrella = if (dir.access(io, umbrella, .{})) true else |_| false;
-        if (has_umbrella or umbrellas.contains(name)) try list.append(gpa, name);
+        if (has_umbrella or semantics.umbrella(name) != null) try list.append(gpa, name);
     }
     std.mem.sort([]const u8, list.items, {}, struct {
         fn lessThan(_: void, a: []const u8, b: []const u8) bool {
@@ -138,7 +139,7 @@ pub fn listFrameworks(gpa: Allocator, io: std.Io, sdk: ?[]const u8, umbrellas: *
     return list.items;
 }
 
-fn run(gpa: Allocator, io: std.Io, argv: []const []const u8) ![]const u8 {
+pub fn run(gpa: Allocator, io: std.Io, argv: []const []const u8) ![]const u8 {
     const result = try std.process.run(gpa, io, .{ .argv = argv });
     switch (result.term) {
         .exited => |code| if (code != 0) {
