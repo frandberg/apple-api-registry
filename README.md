@@ -27,8 +27,16 @@ zig-out/bin/apple-api extract --semantics semantics --output facts.json Foundati
 zig-out/bin/apple-api list-frameworks --semantics semantics
 zig-out/bin/apple-api validate --semantics semantics   # check the semantics against the SDK
 zig-out/bin/apple-api fmt semantics                    # canonical formatting (--check to only report)
+zig-out/bin/apple-api sweep --semantics semantics --repeat --exclusions validate/sweep.json --output sweep
 zig build test                  # fixture, determinism and semantics tests
 ```
+
+`sweep` extracts every framework in the SDK on its own, for arm64 and
+x86_64, in separate processes, and fails on any that crashes, has clang
+errors or (with `--repeat`) gives different facts twice. Frameworks that
+can't parse are listed in [`validate/sweep.json`](validate/sweep.json) with a
+reason (DriverKit's headers are C++; Tk needs X11's); an excluded framework
+that becomes clean fails the sweep too. CI runs it nightly.
 
 From a Zig build, depend on this package and run its `apple-api` artifact;
 the `facts` module reads the facts JSON and the `semantics` module the

@@ -4,12 +4,14 @@
 //!   apple-api extract [options] --output FILE Framework...
 //!   apple-api validate [options] [--facts FILE] --semantics DIR...
 //!   apple-api fmt [--check] PATH...
+//!   apple-api sweep [options] [--target TRIPLE]... [--jobs N] [--repeat] [--exclusions FILE] --output DIR [Framework...]
 //!   apple-api list-frameworks [--sdk PATH] [--semantics DIR]...
 //!
 //! Options:
 //!   --sdk PATH            SDK root (default: `xcrun --sdk macosx --show-sdk-path`)
 //!   --libclang PATH       libclang.dylib (default: next to `xcrun --find clang`)
-//!   --target TRIPLE       clang target (default: arm64-apple-macos14.0)
+//!   --target TRIPLE       clang target (default: arm64-apple-macos14.0; sweep:
+//!                         arm64 and x86_64; repeatable for sweep)
 //!   --semantics DIR       semantics directory (repeatable); `extract` uses its
 //!                         `umbrella` entries to choose the headers to import
 //!   --header H            also import <H> (repeatable)
@@ -21,12 +23,17 @@
 //!   --facts FILE          validate against these facts instead of extracting
 //!                         every framework that has semantics
 //!   --check               fmt: report files that aren't formatted, change nothing
+//!   --jobs N              sweep: extractions to run at once (default: CPU count)
+//!   --repeat              sweep: extract everything twice and compare
+//!   --exclusions FILE     sweep: frameworks known not to parse, and why
+//!   --output DIR          sweep: where to write summary.tsv
 
 const std = @import("std");
 const facts_mod = @import("facts");
 const Semantics = @import("semantics").Semantics;
 const extract = @import("extract/extract.zig");
 const validate = @import("validate/validate.zig");
+const sweep = @import("sweep/sweep.zig");
 
 fn usage() noreturn {
     std.debug.print(
@@ -35,6 +42,8 @@ fn usage() noreturn {
         \\                         [--module-cache DIR] [--no-api-notes] --output FILE Framework...
         \\       apple-api validate [extract options] [--facts FILE] --semantics DIR...
         \\       apple-api fmt [--check] PATH...
+        \\       apple-api sweep [extract options] [--target TRIPLE]... [--jobs N] [--repeat]
+        \\                       [--exclusions FILE] --output DIR [Framework...]
         \\       apple-api list-frameworks [--sdk PATH] [--semantics DIR]...
         \\
     , .{});
@@ -52,6 +61,12 @@ pub fn main(init: std.process.Init) !void {
     var output: ?[]const u8 = null;
     var facts_path: ?[]const u8 = null;
     var check = false;
+    var repeat = false;
+    var jobs: ?usize = null;
+    var exclusions_path: ?[]const u8 = null;
+    var targets: std.ArrayList([]const u8) = .empty;
+    // The options `sweep` passes on to each `extract`.
+    var pass: std.ArrayList([]const u8) = .empty;
     var semantics: std.ArrayList([]const u8) = .empty;
     var headers: std.ArrayList([]const u8) = .empty;
     var framework_dirs: std.ArrayList([]const u8) = .empty;
@@ -61,16 +76,24 @@ pub fn main(init: std.process.Init) !void {
     var i: usize = 2;
     while (i < args.len) : (i += 1) {
         const a = args[i];
-        const takes_value = for ([_][]const u8{ "--sdk", "--libclang", "--target", "--semantics", "--header", "--framework-dir", "--clang-arg", "--module-cache", "--output", "--facts" }) |o| {
+        const takes_value = for ([_][]const u8{ "--sdk", "--libclang", "--target", "--semantics", "--header", "--framework-dir", "--clang-arg", "--module-cache", "--output", "--facts", "--jobs", "--exclusions" }) |o| {
             if (std.mem.eql(u8, a, o)) break true;
         } else false;
         if (takes_value) {
             i += 1;
             if (i >= args.len) usage();
             const v = args[i];
+            for ([_][]const u8{ "--sdk", "--libclang", "--semantics", "--header", "--framework-dir", "--clang-arg", "--module-cache" }) |o| {
+                if (std.mem.eql(u8, a, o)) try pass.appendSlice(gpa, &.{ a, v });
+            }
             if (std.mem.eql(u8, a, "--sdk")) opts.sdk = v;
             if (std.mem.eql(u8, a, "--libclang")) opts.libclang = v;
-            if (std.mem.eql(u8, a, "--target")) opts.target = v;
+            if (std.mem.eql(u8, a, "--target")) {
+                opts.target = v;
+                try targets.append(gpa, v);
+            }
+            if (std.mem.eql(u8, a, "--jobs")) jobs = std.fmt.parseInt(usize, v, 10) catch usage();
+            if (std.mem.eql(u8, a, "--exclusions")) exclusions_path = v;
             if (std.mem.eql(u8, a, "--semantics")) try semantics.append(gpa, v);
             if (std.mem.eql(u8, a, "--header")) try headers.append(gpa, v);
             if (std.mem.eql(u8, a, "--framework-dir")) {
@@ -83,6 +106,9 @@ pub fn main(init: std.process.Init) !void {
             if (std.mem.eql(u8, a, "--facts")) facts_path = v;
         } else if (std.mem.eql(u8, a, "--no-api-notes")) {
             opts.api_notes = false;
+            try pass.append(gpa, a);
+        } else if (std.mem.eql(u8, a, "--repeat")) {
+            repeat = true;
         } else if (std.mem.eql(u8, a, "--check")) {
             check = true;
         } else if (std.mem.startsWith(u8, a, "-")) {
@@ -108,6 +134,28 @@ pub fn main(init: std.process.Init) !void {
         var w = std.Io.File.stdout().writer(io, &buf);
         for (try extract.listFrameworks(gpa, io, opts.sdk, &sem)) |f| try w.interface.print("{s}\n", .{f});
         try w.interface.flush();
+        return;
+    }
+
+    if (std.mem.eql(u8, command, "sweep")) {
+        var exclusions: []const sweep.Exclusion = &.{};
+        if (exclusions_path) |path| {
+            const bytes = try std.Io.Dir.cwd().readFileAlloc(io, path, gpa, .limited(1 << 20));
+            const file = try std.json.parseFromSliceLeaky(sweep.ExclusionsFile, gpa, bytes, .{ .allocate = .alloc_always });
+            if (file.format != 1) return error.UnsupportedFormat;
+            exclusions = file.exclusions;
+        }
+        const ok = try sweep.sweep(gpa, io, .{
+            .exe = try std.process.executablePathAlloc(io, gpa),
+            .extract_args = pass.items,
+            .frameworks = if (positional.items.len > 0) positional.items else try extract.listFrameworks(gpa, io, opts.sdk, &sem),
+            .targets = if (targets.items.len > 0) targets.items else &.{ "arm64-apple-macos14.0", "x86_64-apple-macos14.0" },
+            .jobs = jobs orelse (std.Thread.getCpuCount() catch 4),
+            .repeat = repeat,
+            .output = output orelse usage(),
+            .exclusions = exclusions,
+        });
+        if (!ok) std.process.exit(1);
         return;
     }
 
@@ -192,4 +240,5 @@ fn fmt(gpa: std.mem.Allocator, io: std.Io, paths: []const []const u8, check: boo
 
 test {
     _ = validate;
+    _ = sweep;
 }
